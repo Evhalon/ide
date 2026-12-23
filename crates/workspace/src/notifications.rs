@@ -1879,7 +1879,7 @@ pub mod simple_message_notification {
                 fn primary_action(&self) -> ErrorAction {
                     ErrorAction::link(
                         "Update Asteriden",
-                        "https://github.com/Evhalon/asteriden-releases/releases",
+                        "https://bitbucket.org/igsolutions/asteriden-releases/downloads/",
                     )
                 }
                 fn secondary_action(&self) -> Option<ErrorAction> {

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Publishes the disk image as a release of the downloads repository, with the manifest that the app reads to update
-# itself (crates/auto_update/src/release_source.rs).
+# Publishes the disk image in the downloads of the releases repository, with the manifest that the app reads to
+# update itself (crates/auto_update/src/release_source.rs).
 # Usage: publish-release <Apple Silicon .dmg>
 set -euo pipefail
 
-repository="Evhalon/asteriden-releases"
-source_repository="Evhalon/ide"
+repository="igsolutions/asteriden-releases"
+source_repository="igsolutions/asteriden"
+api="https://api.bitbucket.org/2.0/repositories/$repository"
 version="${SHIPYARD_BUILD_NAME:?}"
-tag="v$version"
+image="${1:?}"
 : "${ASTERIDEN_RELEASE_TOKEN:?missing from the secret group asteriden_release}"
 
 work="$(mktemp -d)"
@@ -15,37 +16,29 @@ trap 'rm -rf "$work"' EXIT
 # Keeps the token out of the process list.
 printf 'header = "Authorization: Bearer %s"\n' "$ASTERIDEN_RELEASE_TOKEN" > "$work/auth"
 
-github() { curl -fsS --config "$work/auth" -H "Accept: application/vnd.github+json" "$@"; }
+bitbucket() { curl -fsS --config "$work/auth" "$@" >/dev/null; }
 
-image="${1:?}"
 # macOS blocks an app that isn't notarized, so such an update would break every installed copy.
 xcrun stapler validate "$image" >/dev/null || { echo "$image is not notarized" >&2; exit 1; }
 
-# A draft stays invisible until every file is there.
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-notes="$(git -C "$root" log -1 --format=%B)
-
-Source: https://github.com/$source_repository/tree/${SHIPYARD_COMMIT:?}"
-release="$(jq -n --arg tag "$tag" --arg notes "$notes" \
-    '{tag_name: $tag, name: ("Asteriden " + $tag), body: $notes, draft: true}' |
-    github -X POST --data @- "https://api.github.com/repos/$repository/releases" | jq -r '.id')"
-
 upload() {
-    github -X POST -H "Content-Type: application/octet-stream" --data-binary "@$1" \
-        "https://uploads.github.com/repos/$repository/releases/$release/assets?name=$2" >/dev/null
+    cp "$1" "$work/$2"
+    bitbucket -X POST -F "files=@$work/$2" "$api/downloads"
     echo "uploaded $2"
 }
 
-publish_image() {
-    local image="$1" architecture="$2" name="Asteriden-$version-$2.dmg"
-    upload "$image" "$name"
-    jq -n --arg version "$version" \
-        --arg url "https://github.com/$repository/releases/download/$tag/$name" \
-        '{version: $version, url: $url}' > "$work/manifest.json"
-    upload "$work/manifest.json" "zed-macos-$architecture.json"
-}
-publish_image "$image" aarch64
+name="Asteriden-$version-aarch64.dmg"
+upload "$image" "$name"
 
-github -X PATCH --data '{"draft": false, "make_latest": "true"}' \
-    "https://api.github.com/repos/$repository/releases/$release" >/dev/null
-echo "published $tag"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+printf '# Asteriden %s\n\n%s\n\nSource: https://bitbucket.org/%s/commits/%s\n' \
+    "$version" "$(git -C "$root" log -1 --format=%B)" "$source_repository" "${SHIPYARD_COMMIT:?}" > "$work/notes.md"
+bitbucket -X POST -F "releases/$version.md=@$work/notes.md" \
+    -F "message=Add the notes of Asteriden $version" -F "branch=main" "$api/src"
+
+# The installed copies see the release only when the last manifest is replaced, once everything else is there.
+jq -n --arg version "$version" --arg url "https://bitbucket.org/$repository/downloads/$name" \
+    '{version: $version, url: $url}' > "$work/manifest.json"
+upload "$work/manifest.json" "zed-macos-aarch64-$version.json"
+upload "$work/manifest.json" "zed-macos-aarch64.json"
+echo "published $version"

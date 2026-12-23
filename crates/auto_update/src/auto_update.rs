@@ -1403,7 +1403,7 @@ mod tests {
                 let release_available = release_available.load(atomic::Ordering::Relaxed);
                 let dmg_rx = dmg_rx.clone();
                 async move {
-                if req.uri().path().starts_with("/Evhalon/asteriden-releases/releases/latest/download/zed-") {
+                if req.uri().path().starts_with("/igsolutions/asteriden-releases/downloads/zed-") {
                     if release_available {
                         return Ok(Response::builder().status(200).body(
                             r#"{"version":"0.100.1","url":"https://test.example/new-download"}"#.into()

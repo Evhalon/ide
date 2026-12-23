@@ -5,26 +5,24 @@ use smol::io::AsyncReadExt as _;
 
 use crate::ReleaseAsset;
 
-/// The repository whose GitHub releases carry the app and its updates.
-const RELEASES_URL: &str = "https://github.com/Evhalon/asteriden-releases/releases";
+/// The public repository that carries the app and its updates.
+const RELEASES_URL: &str = "https://bitbucket.org/igsolutions/asteriden-releases";
 
-/// Every release has one manifest per asset and platform, written by `script/ci/publish-release`.
+/// Every asset and platform has a manifest for the latest release and one per version, both written by
+/// `script/ci/publish-release`.
 fn manifest_url(version: Option<&Version>, asset: &str, os: &str, arch: &str) -> String {
-    let location = match version {
-        Some(version) => format!(
-            "download/v{}.{}.{}",
-            version.major, version.minor, version.patch
-        ),
-        None => "latest/download".to_string(),
-    };
-    format!("{RELEASES_URL}/{location}/{asset}-{os}-{arch}.json")
+    let suffix = version
+        .map(|version| format!("-{}", number(version)))
+        .unwrap_or_default();
+    format!("{RELEASES_URL}/downloads/{asset}-{os}-{arch}{suffix}.json")
 }
 
 pub(crate) fn notes_url(version: &Version) -> String {
-    format!(
-        "{RELEASES_URL}/tag/v{}.{}.{}",
-        version.major, version.minor, version.patch
-    )
+    format!("{RELEASES_URL}/src/main/releases/{}.md", number(version))
+}
+
+fn number(version: &Version) -> String {
+    format!("{}.{}.{}", version.major, version.minor, version.patch)
 }
 
 pub(crate) async fn fetch(
@@ -59,11 +57,15 @@ mod tests {
     fn builds_manifest_urls() {
         assert_eq!(
             manifest_url(None, "zed", "macos", "aarch64"),
-            "https://github.com/Evhalon/asteriden-releases/releases/latest/download/zed-macos-aarch64.json"
+            "https://bitbucket.org/igsolutions/asteriden-releases/downloads/zed-macos-aarch64.json"
         );
         assert_eq!(
             manifest_url(Some(&Version::new(1, 36, 2)), "zed", "macos", "x86_64"),
-            "https://github.com/Evhalon/asteriden-releases/releases/download/v1.36.2/zed-macos-x86_64.json"
+            "https://bitbucket.org/igsolutions/asteriden-releases/downloads/zed-macos-x86_64-1.36.2.json"
+        );
+        assert_eq!(
+            notes_url(&Version::new(1, 36, 2)),
+            "https://bitbucket.org/igsolutions/asteriden-releases/src/main/releases/1.36.2.md"
         );
     }
 }
