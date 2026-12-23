@@ -6,7 +6,7 @@ use smol::io::AsyncReadExt as _;
 use crate::ReleaseAsset;
 
 /// The repository whose GitHub releases carry the app and its updates.
-const RELEASES_URL: &str = "https://github.com/Evhalon/ide/releases";
+const RELEASES_URL: &str = "https://github.com/Evhalon/asteriden-releases/releases";
 
 /// Every release has one manifest per asset and platform, written by `script/ci/publish-release`.
 fn manifest_url(version: Option<&Version>, asset: &str, os: &str, arch: &str) -> String {
@@ -59,11 +59,11 @@ mod tests {
     fn builds_manifest_urls() {
         assert_eq!(
             manifest_url(None, "zed", "macos", "aarch64"),
-            "https://github.com/Evhalon/ide/releases/latest/download/zed-macos-aarch64.json"
+            "https://github.com/Evhalon/asteriden-releases/releases/latest/download/zed-macos-aarch64.json"
         );
         assert_eq!(
             manifest_url(Some(&Version::new(1, 36, 2)), "zed", "macos", "x86_64"),
-            "https://github.com/Evhalon/ide/releases/download/v1.36.2/zed-macos-x86_64.json"
+            "https://github.com/Evhalon/asteriden-releases/releases/download/v1.36.2/zed-macos-x86_64.json"
         );
     }
 }

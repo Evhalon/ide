@@ -341,9 +341,7 @@ pub fn release_notes_url(cx: &mut App) -> Option<String> {
             let auto_updater = auto_updater.read(cx);
             release_source::notes_url(&auto_updater.current_version)
         }
-        ReleaseChannel::Nightly => {
-            "https://github.com/Evhalon/ide/commits/main/".to_string()
-        }
+        ReleaseChannel::Nightly => "https://github.com/Evhalon/ide/commits/main/".to_string(),
         ReleaseChannel::Dev => "https://github.com/Evhalon/ide/commits/main/".to_string(),
     };
     Some(url)
@@ -598,15 +596,8 @@ impl AutoUpdater {
         })?;
 
         set_status("Fetching remote server release", cx);
-        let release = Self::get_release_asset(
-            &this,
-            version,
-            "zed-remote-server",
-            os,
-            arch,
-            cx,
-        )
-        .await?;
+        let release =
+            Self::get_release_asset(&this, version, "zed-remote-server", os, arch, cx).await?;
 
         let servers_dir = paths::remote_servers_dir();
         let channel_dir = servers_dir.join(release_channel.dev_name());
@@ -652,8 +643,7 @@ impl AutoUpdater {
         })?;
 
         let release =
-            Self::get_release_asset(&this, version, "zed-remote-server", os, arch, cx)
-                .await?;
+            Self::get_release_asset(&this, version, "zed-remote-server", os, arch, cx).await?;
 
         Ok(Some(release.url))
     }
@@ -1354,7 +1344,7 @@ mod tests {
                 let release_available = release_available.load(atomic::Ordering::Relaxed);
                 let dmg_rx = dmg_rx.clone();
                 async move {
-                if req.uri().path().starts_with("/Evhalon/ide/releases/latest/download/zed-") {
+                if req.uri().path().starts_with("/Evhalon/asteriden-releases/releases/latest/download/zed-") {
                     if release_available {
                         return Ok(Response::builder().status(200).body(
                             r#"{"version":"0.100.1","url":"https://test.example/new-download"}"#.into()

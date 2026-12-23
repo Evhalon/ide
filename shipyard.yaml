@@ -1,13 +1,15 @@
 # shipyard.yaml: at the root of the repository, read by Shipyard at every push.
-# A push to `release` builds the app for Apple Silicon and Intel and publishes it on the GitHub
-# releases of this repository, where the installed copies look for updates.
+# A push to `release` builds the app for Apple Silicon and Intel and publishes it on the
+# releases of Evhalon/asteriden-releases, where the installed copies look for updates.
 #
 # Shipyard has no Rust builds: preBuild compiles the binaries, then a small Xcode project
 # (packaging/macos/project.yml, XcodeGen) wraps them so that Shipyard signs and notarizes the app.
 #
 # Needed once in Shipyard: the Developer ID certificate and the App Store Connect key of the
 # project, and the secret group `asteriden_release` with ASTERIDEN_RELEASE_TOKEN (a GitHub fine-grained token
-# for this repository with Contents: Read and write).
+# for Evhalon/asteriden-releases with Contents: Read and write).
+#
+# Nothing goes to the App Store: the key only lets Apple notarize the app.
 #
 # A push to `preview` needs none of that: it only builds the disk images, to download from the
 # page of the build. They are signed ad hoc, and the installed copies don't see them as an update.
@@ -23,6 +25,7 @@ workflows:
     cancelPrevious: true
     versionCommand: bash ../../script/ci/app-version
     buildNumber: counter
+    publish: false
     env:
       vars:
         ASTERIDEN_TARGETS: aarch64-apple-darwin
@@ -39,6 +42,7 @@ workflows:
     cancelPrevious: true
     versionCommand: bash ../../script/ci/app-version
     buildNumber: counter
+    publish: false
     env:
       groups: [asteriden_release]
     scripts:

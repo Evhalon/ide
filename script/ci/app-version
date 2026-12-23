@@ -4,7 +4,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-manifest_url="https://github.com/Evhalon/ide/releases/latest/download/zed-macos-aarch64.json"
+manifest_url="https://github.com/Evhalon/asteriden-releases/releases/latest/download/zed-macos-aarch64.json"
 
 base="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' "$root/crates/zed/Cargo.toml" | head -n 1)"
 [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version in Cargo.toml: '$base'" >&2; exit 1; }
