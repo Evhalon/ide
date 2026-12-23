@@ -7,9 +7,7 @@ pub fn merge_histories(file: Vec<Revision>, lines: Vec<Revision>) -> Vec<Revisio
     let mut merged = file;
     let mut next = 0;
     for line in lines {
-        let found = merged
-            .iter()
-            .position(|revision| revision.sha == line.sha);
+        let found = merged.iter().position(|revision| revision.sha == line.sha);
         match found {
             Some(index) => {
                 merged[index] = line;

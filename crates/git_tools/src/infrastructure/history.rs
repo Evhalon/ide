@@ -1,16 +1,11 @@
-use std::ops::Range;
-
 use anyhow::{Context as _, Result, ensure};
 use git::repository::{RepoPath, is_binary_content};
 use gpui::{App, Entity, Task};
-use language::{LineEnding, line_diff};
+use language::LineEnding;
 use project::git_store::Repository;
 
 use super::git_command::{GitCommand, READ_TIMEOUT, run_in_repository};
-use crate::domain::{
-    commit::{Commit, LOG_FORMAT, parse_commits},
-    committed_lines::committed_lines,
-};
+use crate::domain::commit::{Commit, LOG_FORMAT, parse_commits};
 
 /// The commits that changed a file, newest first, following renames.
 pub fn file_commits(
@@ -49,36 +44,6 @@ pub fn file_commits(
                 commit.path = Some(known_path.clone());
             }
             Ok(commits)
-        },
-    )
-}
-
-/// The commits that changed the selected rows of `current_text`, which can have new edits.
-pub fn selection_commits(
-    repository: &Entity<Repository>,
-    path: &RepoPath,
-    selected: Range<u32>,
-    current_text: String,
-    cx: &mut App,
-) -> Task<Result<Vec<Commit>>> {
-    let path = path.as_unix_str().to_string();
-    run_in_repository(
-        repository,
-        "selection_commits",
-        None,
-        READ_TIMEOUT,
-        cx,
-        move |git| async move {
-            let committed = read_text(&git, "HEAD", &path)
-                .await
-                .context("This file has no committed version")?;
-            let changes = line_diff(&committed, &current_text);
-            let line_count = committed.lines().count() as u32;
-            let rows = committed_lines(selected, &changes, line_count)
-                .context("These lines aren't committed yet, so they have no history")?;
-            let range = format!("-L{},{}:{path}", rows.start + 1, rows.end);
-            let output = git.run(&["log", "-s", LOG_FORMAT, &range, "HEAD"]).await?;
-            Ok(parse_commits(&output))
         },
     )
 }

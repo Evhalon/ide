@@ -12,7 +12,7 @@ pub struct Connector {
 }
 
 /// An empty side still shows a thin line, at the point where the other side's rows would go.
-fn visible(range: &Range<Pixels>) -> Range<Pixels> {
+pub fn visible(range: &Range<Pixels>) -> Range<Pixels> {
     range.start..range.end.max(range.start + px(2.))
 }
 

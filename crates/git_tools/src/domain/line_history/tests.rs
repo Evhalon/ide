@@ -1,9 +1,9 @@
 use super::*;
 
 /// Real output of `git log -L6,7:"b c.txt"`, where `five` is older than a rename.
-const LINES: &str = "\u{1e}98a63f388a78416462a8f6661645690594ff6395\01a7a8d8\0Ada\01798015224\0ren+six\0ren+six\n\nbody line\n\0\n\ndiff --git a/è a.txt b/b c.txt\n--- a/è a.txt\t\n+++ b/b c.txt\t\n@@ -6,2 +6,2 @@\n FIVE\n-6\n+SIX\n\u{1e}1505e56\03fe3838\0Ada\01798015223\0five\0five\n\0\n\ndiff --git a/è a.txt b/è a.txt\n--- a/è a.txt\t\n+++ b/è a.txt\t\n@@ -5,2 +5,2 @@\n-5\n+FIVE\n 6\n\u{1e}3fe3838\0\0Ada\01798015222\0one\0one\n\0\n\ndiff --git a/è a.txt b/è a.txt\n--- /dev/null\n+++ b/è a.txt\t\n@@ -0,0 +5,2 @@\n+5\n+6\n";
+const LINES: &str = "\u{1e}98a63f388a78416462a8f6661645690594ff6395\x001a7a8d8\x00Ada\x001798015224\x00ren+six\x00ren+six\n\nbody line\n\x00\n\ndiff --git a/è a.txt b/b c.txt\n--- a/è a.txt\t\n+++ b/b c.txt\t\n@@ -6,2 +6,2 @@\n FIVE\n-6\n+SIX\n\u{1e}1505e56\x003fe3838\x00Ada\x001798015223\x00five\x00five\n\x00\n\ndiff --git a/è a.txt b/è a.txt\n--- a/è a.txt\t\n+++ b/è a.txt\t\n@@ -5,2 +5,2 @@\n-5\n+FIVE\n 6\n\u{1e}3fe3838\x00\x00Ada\x001798015222\x00one\x00one\n\x00\n\ndiff --git a/è a.txt b/è a.txt\n--- /dev/null\n+++ b/è a.txt\t\n@@ -0,0 +5,2 @@\n+5\n+6\n";
 
-const FILE: &str = "\u{1e}9da1806\098a63f3\0Ada\01798015225\0del7\0del7\n\0\0\nb c.txt\0\u{1e}98a63f388a78416462a8f6661645690594ff6395\01a7a8d8\0Ada\01798015224\0ren+six\0ren+six\n\0\0\nb c.txt\0\u{1e}1a7a8d8\01505e56\0Ada\01798015224\0top\0top\n\0\0\nè a.txt\0\u{1e}1505e56\03fe3838\0Ada\01798015223\0five\0five\n\0\0\nè a.txt\0\u{1e}3fe3838\0\0Ada\01798015222\0one\0one\n\0\0\nè a.txt\0";
+const FILE: &str = "\u{1e}9da1806\x0098a63f3\x00Ada\x001798015225\x00del7\x00del7\n\x00\x00\nb c.txt\x00\u{1e}98a63f388a78416462a8f6661645690594ff6395\x001a7a8d8\x00Ada\x001798015224\x00ren+six\x00ren+six\n\x00\x00\nb c.txt\x00\u{1e}1a7a8d8\x001505e56\x00Ada\x001798015224\x00top\x00top\n\x00\x00\nè a.txt\x00\u{1e}1505e56\x003fe3838\x00Ada\x001798015223\x00five\x00five\n\x00\x00\nè a.txt\x00\u{1e}3fe3838\x00\x00Ada\x001798015222\x00one\x00one\n\x00\x00\nè a.txt\x00";
 
 fn all() -> Vec<Revision> {
     merge_histories(
@@ -39,7 +39,7 @@ fn reads_the_changes_of_the_lines_across_a_rename() {
 
 #[test]
 fn the_text_of_a_patch_is_never_a_header() {
-    let output = "\u{1e}a\0b\0Ada\01\0s\0s\0\n\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n--- a/fake\n+++ b/fake\n";
+    let output = "\u{1e}a\x00b\x00Ada\x001\x00s\x00s\x00\n\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n--- a/fake\n+++ b/fake\n";
     let revisions = parse_line_history(output, "x");
     assert_eq!(revisions[0].path, "x");
     let change = revisions[0].change.as_ref().expect("has a change");

@@ -4,10 +4,11 @@ use ui::{Tooltip, prelude::*};
 use super::merge_view::MergeView;
 use crate::domain::chunk::Side;
 
-/// A little taller than a row of code: easy to hit, and changes rarely start on adjacent rows.
-const BUTTON_SIZE: Pixels = px(26.);
+/// As wide as a row of code is tall, so the icons are easy to hit.
+const BUTTON_WIDTH: Pixels = px(24.);
+const ICON_SIZE: Pixels = px(18.);
 
-/// The accept and ignore buttons of a chunk, in the middle of the gutter next to its first row.
+/// The accept and ignore buttons of a chunk, between the code of its first row and the line number.
 pub fn chunk_buttons(
     chunk: usize,
     side: Side,
@@ -21,7 +22,7 @@ pub fn chunk_buttons(
     };
     let status = cx.theme().status();
     let (success, error) = (status.success, status.error);
-    let accept = round_button(format!("accept-{name}-{chunk}"), success, cx)
+    let accept = flat_button(format!("accept-{name}-{chunk}"), success, cx)
         .aria_label(format!("Accept the {name} change"))
         .tooltip(Tooltip::text(format!("Accept the {name} change")))
         .child(double_chevron(chevron))
@@ -30,10 +31,10 @@ pub fn chunk_buttons(
             view.session
                 .update(cx, |session, cx| session.accept(chunk, side, cx));
         }));
-    let ignore = round_button(format!("ignore-{name}-{chunk}"), error, cx)
+    let ignore = flat_button(format!("ignore-{name}-{chunk}"), error, cx)
         .aria_label(format!("Ignore the {name} change"))
         .tooltip(Tooltip::text(format!("Ignore the {name} change")))
-        .child(Icon::new(IconName::Close).size(IconSize::Medium))
+        .child(icon(IconName::Close))
         .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
             view.current_chunk = Some(chunk);
             view.session
@@ -44,17 +45,14 @@ pub fn chunk_buttons(
         .absolute()
         .top(top)
         .h(line_height)
-        .w_full()
-        .justify_center()
-        .gap_1p5()
         .map(|this| match side {
-            Side::Left => this.child(ignore).child(accept),
-            Side::Right => this.child(accept).child(ignore),
+            Side::Left => this.left_0p5().child(ignore).child(accept),
+            Side::Right => this.right_0p5().child(accept).child(ignore),
         })
 }
 
-/// A small raised circle that takes the colour of its action under the pointer.
-fn round_button(id: String, accent: Hsla, cx: &Context<MergeView>) -> Stateful<Div> {
+/// A bare icon, whose background takes the colour of its action under the pointer.
+fn flat_button(id: String, accent: Hsla, cx: &Context<MergeView>) -> Stateful<Div> {
     let colors = cx.theme().colors();
     let focused_border = colors.border_focused;
     div()
@@ -66,23 +64,23 @@ fn round_button(id: String, accent: Hsla, cx: &Context<MergeView>) -> Stateful<D
         .flex_none()
         .items_center()
         .justify_center()
-        .size(BUTTON_SIZE)
-        .rounded_full()
+        .w(BUTTON_WIDTH)
+        .h_full()
+        .rounded_sm()
         .border_1()
-        .border_color(colors.border)
-        .bg(colors.elevated_surface_background)
+        .border_color(gpui::transparent_black())
         .cursor_pointer()
-        .hover(|style| style.bg(accent.opacity(0.35)).border_color(accent))
+        .hover(|style| style.bg(accent.opacity(0.35)))
         .active(|style| style.opacity(0.8))
         .focus_visible(|style| style.border_color(focused_border))
 }
 
 fn double_chevron(chevron: IconName) -> impl IntoElement {
     h_flex()
-        .child(Icon::new(chevron).size(IconSize::Medium))
-        .child(
-            div()
-                .ml(px(-10.))
-                .child(Icon::new(chevron).size(IconSize::Medium)),
-        )
+        .child(icon(chevron))
+        .child(div().ml(px(-10.)).child(icon(chevron)))
+}
+
+fn icon(name: IconName) -> Icon {
+    Icon::new(name).size(IconSize::Custom(rems_from_px(ICON_SIZE)))
 }

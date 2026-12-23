@@ -16,7 +16,7 @@ use crate::domain::{
 };
 
 #[allow(clippy::disallowed_methods)]
-fn git(directory: &Path, arguments: &[&str]) -> String {
+pub fn git(directory: &Path, arguments: &[&str]) -> String {
     let output = Command::new("git")
         .current_dir(directory)
         .args(arguments)
@@ -26,13 +26,16 @@ fn git(directory: &Path, arguments: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
-fn commit(directory: &Path, text: &str, message: &str) {
+pub fn commit(directory: &Path, text: &str, message: &str) {
     std::fs::write(directory.join("a.txt"), text).expect("writes the file");
     git(directory, &["add", "-A"]);
     git(directory, &["commit", "-m", message]);
 }
 
-async fn repository(cx: &mut TestAppContext) -> (TempTree, Entity<Project>, Entity<Repository>) {
+/// A project where `a.txt` has two commits.
+pub async fn repository(
+    cx: &mut TestAppContext,
+) -> (TempTree, Entity<Project>, Entity<Repository>) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         let settings = SettingsStore::test(cx);
@@ -64,7 +67,7 @@ async fn repository(cx: &mut TestAppContext) -> (TempTree, Entity<Project>, Enti
 }
 
 #[gpui::test]
-async fn reads_the_history_of_a_file_and_of_new_lines(cx: &mut TestAppContext) {
+async fn reads_the_history_of_a_file(cx: &mut TestAppContext) {
     let (_root, _project, repository) = repository(cx).await;
     let path = RepoPath::new("a.txt").expect("valid path");
     let commits = cx.update(|cx| history::file_commits(&repository, &path, 10, cx));
@@ -75,15 +78,6 @@ async fn reads_the_history_of_a_file_and_of_new_lines(cx: &mut TestAppContext) {
         history::text_at_revision(&repository, commits[1].sha.clone(), "a.txt".into(), cx)
     });
     assert_eq!(old.await.expect("reads the text"), "a\nb\nc\n");
-
-    let edited = "new\na\nmain\nc\n".to_string();
-    let lines =
-        cx.update(|cx| history::selection_commits(&repository, &path, 1..2, edited.clone(), cx));
-    let lines = lines.await.expect("reads the history of a line");
-    assert_eq!(lines.len(), 1, "only the first commit wrote this line");
-    let new = cx.update(|cx| history::selection_commits(&repository, &path, 0..1, edited, cx));
-    let error = new.await.expect_err("the line is new").to_string();
-    assert!(error.contains("aren't committed yet"), "{error}");
 }
 
 #[gpui::test]

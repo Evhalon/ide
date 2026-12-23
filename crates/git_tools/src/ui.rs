@@ -6,6 +6,7 @@ mod commit_rows;
 mod file_history;
 mod form;
 mod integration_prompt;
+mod line_history;
 mod remotes_modal;
 mod remotes_render;
 mod reset_modal;

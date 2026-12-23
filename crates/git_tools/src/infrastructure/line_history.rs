@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, time::Duration};
 
 use anyhow::{Context as _, Result};
 use git::repository::RepoPath;
@@ -7,7 +7,7 @@ use language::line_diff;
 use project::git_store::Repository;
 
 use super::{
-    git_command::{GitCommand, HISTORY_TIMEOUT, READ_TIMEOUT, read_beside_queue},
+    git_command::{GitCommand, READ_TIMEOUT, read_beside_queue},
     history::read_text,
 };
 use crate::domain::{
@@ -18,6 +18,8 @@ use crate::domain::{
     },
 };
 
+/// Following some lines through a long history is slow.
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(3 * 60);
 const MAX_COMMITS: &str = "--max-count=1000";
 
 #[derive(Debug)]

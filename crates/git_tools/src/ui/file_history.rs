@@ -9,6 +9,7 @@ use super::{
     active_file::{ActiveFile, active_file},
     choice_picker::choose,
     commit_rows::{commit_choice, selected_rows},
+    line_history::{self, Lines},
     revision_diff,
 };
 use crate::infrastructure::history;
@@ -82,34 +83,14 @@ fn show_history_for_selection(
     let (repository, path) = git_store
         .repository_and_path_for_buffer_id(buffer.read(cx).remote_id(), cx)
         .context("This file isn't in a Git repository")?;
-    let text = buffer.read(cx).text();
-    let commits = history::selection_commits(&repository, &path, rows, text, cx);
-    Ok(cx.spawn_in(window, async move |workspace, cx| {
-        let commits = commits.await?;
-        ensure!(!commits.is_empty(), "These lines have no history");
-        let handle = workspace.clone();
-        workspace.update_in(cx, |workspace, window, cx| {
-            let choices = commits.iter().map(commit_choice).collect();
-            let title = "Commits that changed the selected lines…";
-            choose(
-                workspace,
-                title,
-                choices,
-                window,
-                cx,
-                move |index, window, cx| {
-                    if let Some(commit) = commits.into_iter().nth(index) {
-                        let options = CommitViewOptions {
-                            reveal_file: Some(path),
-                            ..Default::default()
-                        };
-                        let repository = repository.downgrade();
-                        CommitView::open(commit.sha, repository, handle, options, window, cx);
-                    }
-                },
-            );
-        })
-    }))
+    let lines = Lines {
+        buffer,
+        repository,
+        path,
+        rows,
+    };
+    line_history::open(lines, workspace, window, cx);
+    Ok(Task::ready(Ok(())))
 }
 
 fn show_current_revision(

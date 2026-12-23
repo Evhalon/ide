@@ -61,39 +61,47 @@ pub async fn open_project<'a>(
     (workspace, cx)
 }
 
-pub async fn wait_for_merge(
+/// Polls in real time, because the clock of the test doesn't follow the Git processes. That clock
+/// moves too: the file watcher groups its events with a timer.
+pub fn wait_until(
+    what: &str,
+    cx: &mut VisualTestContext,
+    is_true: impl Fn(&VisualTestContext) -> bool,
+) {
+    for _ in 0..200 {
+        cx.run_until_parked();
+        if is_true(cx) {
+            return;
+        }
+        let pause = std::time::Duration::from_millis(25);
+        std::thread::sleep(pause);
+        cx.executor().advance_clock(pause);
+    }
+    panic!("timed out waiting for {what}");
+}
+
+pub fn wait_for_merge(
     workspace: &Entity<Workspace>,
     cx: &mut VisualTestContext,
 ) -> Entity<MergeView> {
-    let merge = |workspace: &Workspace, cx: &gpui::App| workspace.active_item_as::<MergeView>(cx);
-    cx.condition(workspace, move |workspace, cx| {
-        merge(workspace, cx).is_some()
-    })
-    .await;
-    cx.run_until_parked();
-    workspace
-        .read_with(cx, merge)
-        .expect("the merge tool is open")
+    let merge = |cx: &VisualTestContext| {
+        workspace.read_with(cx, |workspace, cx| {
+            workspace.active_item_as::<MergeView>(cx)
+        })
+    };
+    wait_until("the merge tool", cx, |cx| merge(cx).is_some());
+    merge(cx).expect("the merge tool is open")
 }
 
-/// Waits until Git reports `expected` conflicted files. Its processes run in real time, which the
-/// clock of the test doesn't follow.
+/// Waits until Git reports `expected` conflicted files.
 pub fn wait_for_conflicts(
     workspace: &Entity<Workspace>,
     expected: usize,
     cx: &mut VisualTestContext,
 ) {
-    let count = |cx: &VisualTestContext| {
+    wait_until("the conflicted files", cx, |cx| {
         workspace.read_with(cx, |workspace, cx| {
-            infrastructure::conflicted_files(workspace.project().read(cx), cx).len()
+            infrastructure::conflicted_files(workspace.project().read(cx), cx).len() == expected
         })
-    };
-    for _ in 0..200 {
-        cx.run_until_parked();
-        if count(cx) == expected {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    panic!("expected {expected} conflicted files, found {}", count(cx));
+    });
 }

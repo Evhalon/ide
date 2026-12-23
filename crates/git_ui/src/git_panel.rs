@@ -17125,7 +17125,8 @@ mod tests {
         let header_bounds = cx
             .debug_bounds("git-panel-changes-header")
             .expect("changes header should be rendered");
-        let trigger_point = gpui::point(header_bounds.left() + px(16.), header_bounds.center().y);
+        // The header may wrap: the trigger is always in its first row.
+        let trigger_point = header_bounds.origin + gpui::point(px(16.), px(16.));
         cx.simulate_click(trigger_point, Modifiers::none());
         draw_panel_frames(cx);
         panel.update_in(cx, |panel, window, _| {

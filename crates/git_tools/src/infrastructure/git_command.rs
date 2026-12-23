@@ -7,8 +7,6 @@ use gpui::{App, AppContext as _, BackgroundExecutor, Entity, FutureExt as _, Sha
 use project::git_store::{Repository, RepositoryState};
 
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
-/// Following some lines through a long history is slow.
-pub const HISTORY_TIMEOUT: Duration = Duration::from_secs(3 * 60);
 /// Merging and rebasing can run hooks and sign commits.
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -28,12 +26,8 @@ impl GitCommand {
         let mut command = if self.is_trusted {
             let mut command = util::command::new_command(&self.binary);
             command.current_dir(&self.work_directory);
-            command.args([
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "log.showSignature=false",
-            ]);
+            command.args(["-c", "core.fsmonitor=false"]);
+            command.args(["-c", "log.showSignature=false"]);
             command.arg("--no-pager").args(arguments);
             command
         } else {
@@ -86,9 +80,8 @@ where
     let result = repository.update(cx, |repository, _| {
         let build = build_command(repository, executor.clone());
         repository.send_job(description, status, move |state, _| async move {
-            let git = build(state)?;
-            let timer = executor.clone();
-            executor.spawn(run_job(git, job, timeout, timer)).await
+            let job = run_job(build(state)?, job, timeout, executor.clone());
+            executor.spawn(job).await
         })
     });
     cx.background_spawn(async move { result.await.context("The repository was closed")? })
@@ -110,7 +103,11 @@ where
     let executor = cx.background_executor().clone();
     let git = repository.update(cx, |repository, _| {
         let build = build_command(repository, executor.clone());
-        repository.send_job(description, None, move |state, _| async move { build(state) })
+        repository.send_job(
+            description,
+            None,
+            move |state, _| async move { build(state) },
+        )
     });
     cx.background_spawn(async move {
         let git = git.await.context("The repository was closed")??;

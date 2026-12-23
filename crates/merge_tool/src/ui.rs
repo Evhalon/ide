@@ -8,6 +8,7 @@ mod footer;
 mod gutter;
 mod header;
 mod highlights;
+mod line_numbers;
 mod merge_actions;
 mod merge_item;
 mod merge_render;

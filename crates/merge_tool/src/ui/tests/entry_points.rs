@@ -25,7 +25,7 @@ async fn the_editor_button_opens_the_merge_and_apply_closes_it(cx: &mut TestAppC
     cx.run_until_parked();
 
     click("resolve-conflicts", cx);
-    let view = wait_for_merge(&workspace, cx).await;
+    let view = wait_for_merge(&workspace, cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.labels[0], "Changes from main");
         assert_eq!(view.labels[2], "Changes from feature");
@@ -51,7 +51,7 @@ async fn the_action_finds_the_file_with_conflicts(cx: &mut TestAppContext) {
     let (workspace, cx) = open_project(&root, cx).await;
     wait_for_conflicts(&workspace, 1, cx);
     cx.dispatch_action(OpenMergeTool);
-    let view = wait_for_merge(&workspace, cx).await;
+    let view = wait_for_merge(&workspace, cx);
     assert_eq!(
         view.read_with(cx, |view, _| view.path.path.clone()),
         rel_path("a.txt").into()

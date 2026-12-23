@@ -17,6 +17,8 @@ pub fn build_editor(
         editor.set_soft_wrap_mode(SoftWrap::None, cx);
         editor.set_minimap_visibility(MinimapVisibility::Disabled, window, cx);
         editor.set_show_vertical_scrollbar(pane == MergePane::Right, cx);
+        // The sides have their line numbers in the strip next to the result.
+        editor.set_show_gutter(pane == MergePane::Result, cx);
         editor.set_show_line_numbers(true, cx);
         editor.set_show_git_diff_gutter(false, cx);
         editor.set_show_code_actions(false, cx);

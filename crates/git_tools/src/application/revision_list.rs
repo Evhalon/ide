@@ -59,7 +59,11 @@ impl RevisionList {
     }
 
     pub fn diff_source(&self) -> Option<DiffSource> {
-        diff_source(&self.revisions, *self.visible.get(self.selected)?, &self.head)
+        diff_source(
+            &self.revisions,
+            *self.visible.get(self.selected)?,
+            &self.head,
+        )
     }
 }
 
@@ -87,7 +91,11 @@ mod tests {
 
     #[test]
     fn filtering_keeps_the_selection_when_it_can() {
-        let revisions = vec![revision("c", false), revision("b", true), revision("a", true)];
+        let revisions = vec![
+            revision("c", false),
+            revision("b", true),
+            revision("a", true),
+        ];
         let head = KnownLines {
             revision: "c".into(),
             path: "a".into(),

@@ -5,12 +5,14 @@ mod merge;
 mod parse;
 #[cfg(test)]
 mod tests;
+mod visible_rows;
 
 use std::ops::Range;
 
 pub use diff_source::{DiffSource, NewRows, diff_source};
 pub use merge::merge_histories;
 pub use parse::{HISTORY_FORMAT, parse_file_history, parse_line_history};
+pub use visible_rows::{first_lines, older_end, rows_near_changes};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Revision {
