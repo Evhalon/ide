@@ -9,9 +9,8 @@ cd "$root"
 version="${SHIPYARD_BUILD_NAME:?the version command has not run}"
 
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-for tool in rustup cmake jq; do
-    command -v "$tool" >/dev/null || { echo "$tool is missing on this node (brew install $tool)" >&2; exit 1; }
-done
+source "$root/script/ci/build-tools.sh"
+df -h "$root"
 
 printf 'stable' > crates/zed/RELEASE_CHANNEL
 sed -i '' "1,/^version = /s/^version = .*/version = \"$version\"/" crates/zed/Cargo.toml
@@ -19,6 +18,8 @@ sed -i '' "1,/^version = /s/^version = .*/version = \"$version\"/" crates/zed/Ca
 export ZED_BUNDLE=true
 export MACOSX_DEPLOYMENT_TARGET=12.0
 export CXXFLAGS="-stdlib=libc++"
+# The license check fails on any output to stderr, downloads included.
+cargo fetch
 script/generate-licenses
 
 for target in ${ASTERIDEN_TARGETS:-aarch64-apple-darwin x86_64-apple-darwin}; do
