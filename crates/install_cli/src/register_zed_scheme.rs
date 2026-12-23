@@ -4,7 +4,7 @@ use gpui::{AsyncApp, actions};
 actions!(
     cli,
     [
-        /// Registers the zed:// URL scheme handler.
+        /// Registers Asteriden as the handler of its URL scheme.
         RegisterZedScheme
     ]
 );

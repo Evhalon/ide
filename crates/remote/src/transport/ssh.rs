@@ -301,7 +301,7 @@ impl RemoteEnvironment {
                 "AMD64" => RemoteArch::X86_64,
                 "ARM64" => RemoteArch::Aarch64,
                 architecture => anyhow::bail!(
-                    "Prebuilt remote servers are not yet available for windows-{architecture}. See https://zed.dev/docs/remote-development"
+                    "Prebuilt remote servers are not yet available for windows-{architecture}. See https://github.com/Evhalon/ide/blob/main/docs/src/remote-development.md"
                 ),
             },
         };
@@ -1780,7 +1780,7 @@ impl SshSocket {
                 "AMD64" => RemoteArch::X86_64,
                 "ARM64" => RemoteArch::Aarch64,
                 arch => anyhow::bail!(
-                    "Prebuilt remote servers are not yet available for windows-{arch}. See https://zed.dev/docs/remote-development"
+                    "Prebuilt remote servers are not yet available for windows-{arch}. See https://github.com/Evhalon/ide/blob/main/docs/src/remote-development.md"
                 ),
             },
         })

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Compiles the release binaries for both Mac architectures into packaging/macos/binaries.
+# ASTERIDEN_TARGETS limits the build to some targets, separated by spaces.
+# It changes the version and the release channel in the checkout, so run it on a CI machine.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$root"
+version="${SHIPYARD_BUILD_NAME:?the version command has not run}"
+
+export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+for tool in rustup cmake jq; do
+    command -v "$tool" >/dev/null || { echo "$tool is missing on this node (brew install $tool)" >&2; exit 1; }
+done
+
+printf 'stable' > crates/zed/RELEASE_CHANNEL
+sed -i '' "1,/^version = /s/^version = .*/version = \"$version\"/" crates/zed/Cargo.toml
+
+export ZED_BUNDLE=true
+export MACOSX_DEPLOYMENT_TARGET=12.0
+export CXXFLAGS="-stdlib=libc++"
+script/generate-licenses
+
+for target in ${ASTERIDEN_TARGETS:-aarch64-apple-darwin x86_64-apple-darwin}; do
+    rustup target add "$target"
+    # The link argument keeps plugins from resolving Rust symbols in the app, as upstream does.
+    # Shaders are compiled at launch because Xcode 26 ships without the Metal toolchain.
+    cargo --config .cargo/bundle-config.toml rustc --release --package zed --bin zed \
+        --features gpui_platform/runtime_shaders \
+        --target "$target" -- -C 'link-arg=-Wl,-unexported_symbol,__R*'
+    cargo --config .cargo/bundle-config.toml build --release --package cli --target "$target"
+    output="packaging/macos/binaries/${target%%-*}"
+    mkdir -p "$output"
+    cp "target/$target/release/zed" "target/$target/release/cli" "$output/"
+    strip -x "$output/zed" "$output/cli"
+done

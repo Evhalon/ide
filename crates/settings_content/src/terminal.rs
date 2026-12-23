@@ -63,7 +63,7 @@ pub struct ProjectTerminalSettingsContent {
     /// }
     /// ```
     ///
-    /// Use `"..."` to add regexes without repeating Zed's defaults. In project
+    /// Use `"..."` to add regexes without repeating Asteriden's defaults. In project
     /// settings, it extends the user or parent configuration value. Omit
     /// `"..."` to replace the inherited list. Set `[]` to clear it. Omitting this
     /// setting keeps the inherited list.
@@ -175,6 +175,11 @@ pub struct TerminalSettingsContent {
     ///
     /// Default: true
     pub open_links_in_mouse_mode: Option<bool>,
+    /// Whether zsh terminals show a prompt while the shell is starting, and offer
+    /// recent commands and completions in a menu when pressing Tab.
+    ///
+    /// Default: true
+    pub shell_integration: Option<bool>,
     /// Whether to show the terminal button in the status bar.
     ///
     /// Default: true
@@ -243,8 +248,8 @@ crate::fallible_options::flattened_deserialize!(TerminalSettingsContent {
     options: {
         font_size, font_family, font_fallbacks, line_height, font_features, font_weight,
         cursor_shape, blinking, alternate_scroll, option_as_meta, copy_on_select,
-        keep_selection_on_copy, open_links_in_mouse_mode, button, dock, starts_open, flexible,
-        default_width, default_height, max_scroll_history_lines, scroll_multiplier, toolbar,
+        keep_selection_on_copy, open_links_in_mouse_mode, shell_integration, button, dock,
+        starts_open, flexible, default_width, default_height, max_scroll_history_lines, scroll_multiplier, toolbar,
         scrollbar, minimum_contrast, show_count_badge, bell,
     },
     defaults: {},

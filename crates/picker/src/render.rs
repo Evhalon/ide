@@ -2,7 +2,7 @@ use gpui::{KeyContext, canvas};
 use settings::Settings;
 use theme_settings::ThemeSettings;
 use ui::{
-    ActiveTheme, Color, Context, Disableable, DocumentationAside, DocumentationSide, FluentBuilder,
+    Color, Context, Disableable, DocumentationAside, DocumentationSide, FluentBuilder,
     InteractiveElement, IntoElement, Label, LabelCommon, ListItem, ListItemSpacing, ParentElement,
     Render, ScrollAxes, Scrollbars, Styled, StyledExt, Window, WithScrollbar, div, h_flex,
     rems_from_px, utils::WithRemSize, v_flex,
@@ -22,6 +22,7 @@ use std::sync::Arc;
 use ui::{Divider, Tooltip, prelude::*};
 use ui_input::ErasedEditor;
 
+mod palette;
 pub mod window_controls;
 
 impl<D: PickerDelegate> Render for Picker<D> {
@@ -70,7 +71,13 @@ impl<D: PickerDelegate> Render for Picker<D> {
         // off.
         let has_preview = self.preview.is_some();
         let content = div()
-            .when(self.draws_own_container(), |this| this.elevation_3(cx))
+            .when(self.draws_own_container(), |this| {
+                if self.palette {
+                    palette::surface(this, cx)
+                } else {
+                    this.elevation_3(cx)
+                }
+            })
             .when(has_preview, |this| this.overflow_hidden())
             .child(content);
 
@@ -102,6 +109,9 @@ impl<D: PickerDelegate> Picker<D> {
         if let Some(custom) = self.delegate.render_editor(editor, window, cx) {
             return custom;
         }
+        if self.palette {
+            return self.render_palette_editor(editor, window, cx);
+        }
         let editor_position = self.delegate.editor_position();
 
         v_flex()
@@ -110,8 +120,8 @@ impl<D: PickerDelegate> Picker<D> {
             })
             .child(
                 h_flex()
-                    .h_9()
-                    .px_2p5()
+                    .h_11()
+                    .px_4()
                     .flex_none()
                     .overflow_hidden()
                     .child(div().flex_1().child(editor.render(window, cx)))
@@ -256,13 +266,17 @@ impl<D: PickerDelegate> Picker<D> {
             .when(self.delegate.match_count() == 0, |el| {
                 el.when_some(self.delegate.no_matches_text(window, cx), |el, text| {
                     el.child(
-                        v_flex().flex_grow_1().py_2().child(
-                            ListItem::new("empty_state")
-                                .inset(true)
-                                .spacing(ListItemSpacing::Sparse)
-                                .disabled(true)
-                                .child(Label::new(text).color(Color::Muted)),
-                        ),
+                        v_flex()
+                            .flex_grow_1()
+                            .py_2()
+                            .when(self.palette, |this| this.px_2())
+                            .child(
+                                ListItem::new("empty_state")
+                                    .inset(true)
+                                    .spacing(ListItemSpacing::Sparse)
+                                    .disabled(true)
+                                    .child(Label::new(text).color(Color::Muted)),
+                            ),
                     )
                 })
             })
@@ -370,7 +384,8 @@ impl<D: PickerDelegate> Picker<D> {
                                 window,
                             ))
                             .border_t_1()
-                            .border_color(cx.theme().colors().border_variant)
+                            .border_color(self.hairline_color(cx))
+                            .when(self.palette, |this| this.p(palette::CONTENT_INSET))
                             .child(preview.render(cx)),
                     ),
             )
@@ -417,7 +432,8 @@ impl<D: PickerDelegate> Picker<D> {
                                 )
                             })
                             .border_l_1()
-                            .border_color(cx.theme().colors().border_variant)
+                            .border_color(self.hairline_color(cx))
+                            .when(self.palette, |this| this.p(palette::CONTENT_INSET))
                             .overflow_hidden()
                             .child(preview.render(cx)),
                     ),

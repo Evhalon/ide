@@ -252,7 +252,7 @@ impl Render for AgentRegistryPage {
         };
         RegistryPage {
             title: TITLE,
-            learn_more_url: zed_urls::acp_registry_blog,
+            learn_more_url: zed_urls::acp_registry_docs,
             query_editor: self.query_editor.clone(),
             filters: self.filter.buttons(cx, |this, filter, cx| {
                 this.filter = filter;

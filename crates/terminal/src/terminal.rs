@@ -3,6 +3,7 @@ mod mappings;
 mod alacritty;
 mod pty_info;
 pub mod terminal_settings;
+pub mod zsh_integration;
 
 #[cfg(not(windows))]
 use anyhow::Context as _;

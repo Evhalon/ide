@@ -1,21 +1,25 @@
+mod file_actions;
+mod git_menu;
+mod groups;
+mod menu;
+#[cfg(test)]
+#[path = "mouse_context_menu/tests.rs"]
+mod menu_tests;
+mod node;
+
+use self::menu::{MenuState, editor_menu};
 use crate::{
-    Copy, CopyAndTrim, CopyPermalinkToLine, Cut, DisplayPoint, DisplaySnapshot, Editor,
-    EvaluateSelectedText, FindAllReferences, GoToDeclaration, GoToDefinition, GoToImplementation,
-    GoToTypeDefinition, Paste, Rename, RevealInFileManager, RunToCursor, SelectMode,
-    SelectionEffects, SelectionExt, ToDisplayPoint, ToggleCodeActions,
-    actions::{Format, FormatSelections},
+    DisplayPoint, DisplaySnapshot, Editor, EvaluateSelectedText, RunToCursor, SelectMode,
+    SelectionEffects, SelectionExt, ToDisplayPoint, actions::FormatSelections,
     selections_collection::SelectionsCollection,
 };
-use gpui::prelude::FluentBuilder;
 use gpui::{Context, DismissEvent, Entity, Focusable as _, Pixels, Point, Subscription, Window};
+use multi_buffer::MultiBufferOffset;
 use project::DisableAiSettings;
 use std::ops::Range;
-use text::PointUtf16;
-use workspace::OpenInTerminal;
-use zed_actions::agent::AddSelectionToThread;
-use zed_actions::preview::{
-    markdown::OpenPreview as OpenMarkdownPreview, svg::OpenPreview as OpenSvgPreview,
-};
+
+/// Longest selection sent to a web search.
+const MAX_SEARCH_CHARS: usize = 1000;
 
 #[derive(Debug)]
 pub enum MenuPosition {
@@ -200,12 +204,15 @@ pub fn deploy_context_menu(
 
         let focus = window.focused(cx);
         let has_reveal_target = editor.target_file(cx).is_some();
-        let has_selections = editor
-            .selections
-            .all::<PointUtf16>(&display_map)
-            .into_iter()
-            .any(|s| !s.is_empty());
-        let has_git_repo =
+        let newest_selection = editor.selections.newest::<MultiBufferOffset>(&display_map);
+        let selected_text = (!newest_selection.is_empty()).then(|| {
+            buffer
+                .text_for_range(newest_selection.range())
+                .flat_map(str::chars)
+                .take(MAX_SEARCH_CHARS)
+                .collect::<String>()
+        });
+        let in_repository =
             buffer
                 .anchor_to_buffer_anchor(anchor)
                 .is_some_and(|(buffer_anchor, _)| {
@@ -216,6 +223,12 @@ pub fn deploy_context_menu(
                         .repository_and_path_for_buffer_id(buffer_anchor.buffer_id, cx)
                         .is_some()
                 });
+
+        let can_roll_back = editor
+            .active_buffer(cx)
+            .map(|buffer| buffer.read(cx).remote_id())
+            .and_then(|buffer_id| project.read(cx).status_for_buffer_id(buffer_id, cx))
+            .is_some_and(|status| !status.is_untracked());
 
         let evaluate_selection = window.is_action_available(&EvaluateSelectedText, cx);
         let run_to_cursor = window.is_action_available(&RunToCursor, cx);
@@ -243,93 +256,27 @@ pub fn deploy_context_menu(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
             });
 
+        let mut nodes = editor_menu(&MenuState {
+            editor: cx.weak_entity(),
+            run_to_cursor,
+            evaluate_selection,
+            format_selections,
+            ai_enabled: !disable_ai,
+            selected_text,
+            has_local_file: has_reveal_target,
+            is_markdown,
+            is_svg,
+            in_repository,
+            can_roll_back,
+            compare_with_branch: cx.build_action("git::CompareWithBranch", None).ok(),
+        });
+        for node in &mut nodes {
+            node.disable_unavailable(window, cx);
+        }
+
         ui::ContextMenu::build(window, cx, |menu, _window, _cx| {
-            let builder = menu
-                .on_blur_subscription(Subscription::new(|| {}))
-                .when(run_to_cursor, |builder| {
-                    builder.action("Run to Cursor", Box::new(RunToCursor))
-                })
-                .when(evaluate_selection && has_selections, |builder| {
-                    builder.action("Evaluate Selection", Box::new(EvaluateSelectedText))
-                })
-                .when(
-                    run_to_cursor || (evaluate_selection && has_selections),
-                    |builder| builder.separator(),
-                )
-                .action("Go to Definition", Box::new(GoToDefinition::default()))
-                .action("Go to Declaration", Box::new(GoToDeclaration::default()))
-                .action(
-                    "Go to Type Definition",
-                    Box::new(GoToTypeDefinition::default()),
-                )
-                .action(
-                    "Go to Implementation",
-                    Box::new(GoToImplementation::default()),
-                )
-                .action(
-                    "Find All References",
-                    Box::new(FindAllReferences::default()),
-                )
-                .action(
-                    "Show Incoming Calls",
-                    Box::new(zed_actions::ShowIncomingCalls),
-                )
-                .action(
-                    "Show Outgoing Calls",
-                    Box::new(zed_actions::ShowOutgoingCalls),
-                )
-                .separator()
-                .action("Rename Symbol", Box::new(Rename))
-                .action("Format Buffer", Box::new(Format))
-                .when(format_selections, |cx| {
-                    cx.action("Format Selections", Box::new(FormatSelections))
-                })
-                .action(
-                    "Show Code Actions",
-                    Box::new(ToggleCodeActions {
-                        deployed_from: None,
-                        quick_launch: false,
-                    }),
-                )
-                .when(!disable_ai && has_selections, |this| {
-                    this.action("Add to Agent Thread", Box::new(AddSelectionToThread))
-                })
-                .separator()
-                .action("Cut", Box::new(Cut))
-                .action("Copy", Box::new(Copy))
-                .action("Copy and Trim", Box::new(CopyAndTrim))
-                .action("Paste", Box::new(Paste))
-                .separator()
-                .action_disabled_when(
-                    !has_reveal_target,
-                    ui::utils::reveal_in_file_manager_label(false),
-                    Box::new(RevealInFileManager),
-                )
-                .when(is_markdown, |builder| {
-                    builder.action("Open Markdown Preview", Box::new(OpenMarkdownPreview))
-                })
-                .when(is_svg, |builder| {
-                    builder.action("Open SVG Preview", Box::new(OpenSvgPreview))
-                })
-                .action_disabled_when(
-                    !has_reveal_target,
-                    "Open in Terminal",
-                    Box::new(OpenInTerminal),
-                )
-                .action_disabled_when(
-                    !has_git_repo,
-                    "Copy Permalink to Line",
-                    Box::new(CopyPermalinkToLine),
-                )
-                .action_disabled_when(
-                    !has_git_repo,
-                    "View File History",
-                    Box::new(git::FileHistory),
-                );
-            match focus {
-                Some(focus) => builder.context(focus),
-                None => builder,
-            }
+            let menu = menu.on_blur_subscription(Subscription::new(|| {}));
+            node::render(menu, &nodes, focus)
         })
     };
 

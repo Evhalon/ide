@@ -73,7 +73,7 @@ fn spawn_thread(name: &str, body: impl FnOnce() + Send + 'static) {
         .name(name.to_string())
         .spawn(body)
     {
-        eprintln!("zed sandbox supervisor: starting {name}: {error}");
+        eprintln!("asteriden sandbox supervisor: starting {name}: {error}");
     }
 }
 
@@ -421,7 +421,7 @@ pub(crate) fn serve_factory(socket: OwnedFd) {
             Ok(Some((request, _))) => request,
             Ok(None) => return,
             Err(error) => {
-                eprintln!("zed sandbox: {error:#}");
+                eprintln!("asteriden sandbox: {error:#}");
                 return;
             }
         };
@@ -457,7 +457,7 @@ pub(crate) fn serve_factory(socket: OwnedFd) {
             None => send_message(socket.as_fd(), &response, &[]),
         };
         if let Err(error) = sent {
-            eprintln!("zed sandbox: {error:#}");
+            eprintln!("asteriden sandbox: {error:#}");
             return;
         }
     }
@@ -745,7 +745,7 @@ fn ensure_udp_port(shared: &Arc<Shared>, execution: &Arc<Execution>, port: u16) 
                 });
             }
             Err(error) => {
-                eprintln!("zed sandbox supervisor: relaying UDP on {address}: {error}");
+                eprintln!("asteriden sandbox supervisor: relaying UDP on {address}: {error}");
             }
         }
     }
@@ -1304,7 +1304,7 @@ fn serve_udp_port(
                 continue;
             }
             Err(error) => {
-                eprintln!("zed sandbox supervisor: receiving UDP on port {port}: {error}");
+                eprintln!("asteriden sandbox supervisor: receiving UDP on port {port}: {error}");
                 return;
             }
         };

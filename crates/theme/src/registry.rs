@@ -12,7 +12,8 @@ use thiserror::Error;
 
 use crate::{
     Appearance, AppearanceContent, ChevronIcons, DEFAULT_ICON_THEME_NAME, DirectoryIcons,
-    IconDefinition, IconTheme, Theme, ThemeFamily, default_icon_theme, deserialize_icon_theme,
+    IconDefinition, IconTheme, LEGACY_DEFAULT_ICON_THEME_NAME, Theme, ThemeFamily,
+    default_icon_theme, deserialize_icon_theme,
 };
 
 /// The metadata for a theme.
@@ -241,6 +242,10 @@ impl ThemeRegistry {
 
     /// Returns the icon theme with the specified name.
     pub fn get_icon_theme(&self, name: &str) -> Result<Arc<IconTheme>, IconThemeNotFoundError> {
+        let name = match name {
+            LEGACY_DEFAULT_ICON_THEME_NAME => DEFAULT_ICON_THEME_NAME,
+            name => name,
+        };
         self.state
             .read()
             .icon_themes
@@ -365,5 +370,19 @@ impl ThemeRegistry {
 impl Default for ThemeRegistry {
     fn default() -> Self {
         Self::new(Box::new(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_icon_theme_is_found_by_its_legacy_name() {
+        let registry = ThemeRegistry::new(Box::new(()));
+        let icon_theme = registry
+            .get_icon_theme(LEGACY_DEFAULT_ICON_THEME_NAME)
+            .expect("legacy name should resolve");
+        assert_eq!(icon_theme.name, DEFAULT_ICON_THEME_NAME);
     }
 }

@@ -27,7 +27,7 @@ impl RenderOnce for CountBadge {
         let bg = cx
             .theme()
             .colors()
-            .editor_background
+            .editor_backdrop()
             .blend(cx.theme().status().error.opacity(0.4));
 
         h_flex()

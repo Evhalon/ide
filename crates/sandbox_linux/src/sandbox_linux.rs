@@ -113,7 +113,7 @@ impl Responder {
             remember,
         };
         if let Err(error) = protocol::send_message(self.control.as_fd(), &reply, &[]) {
-            eprintln!("zed sandbox: answering prompt failed: {error:#}");
+            eprintln!("asteriden sandbox: answering prompt failed: {error:#}");
         }
     }
 }
@@ -348,7 +348,7 @@ fn read_control(
             Ok(Some((message, _))) => message,
             Ok(None) => break,
             Err(error) => {
-                eprintln!("zed sandbox: reading from supervisor failed: {error:#}");
+                eprintln!("asteriden sandbox: reading from supervisor failed: {error:#}");
                 break;
             }
         };
@@ -375,7 +375,7 @@ fn read_control(
                         remember: Vec::new(),
                     };
                     if let Err(error) = protocol::send_message(control.as_fd(), &reply, &[]) {
-                        eprintln!("zed sandbox: answering prompt failed: {error:#}");
+                        eprintln!("asteriden sandbox: answering prompt failed: {error:#}");
                     }
                     continue;
                 };
@@ -398,7 +398,7 @@ fn read_control(
                     (handler.0)(access_request, responder)
                 }));
                 if result.is_err() {
-                    eprintln!("zed sandbox: an access handler panicked; denying");
+                    eprintln!("asteriden sandbox: an access handler panicked; denying");
                 }
             }
             SupervisorMessage::PromptCancelled { prompt } => handlers.cancel_prompt(prompt),
@@ -407,7 +407,7 @@ fn read_control(
                     let result =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(denial)));
                     if result.is_err() {
-                        eprintln!("zed sandbox: a denial handler panicked");
+                        eprintln!("asteriden sandbox: a denial handler panicked");
                     }
                 }
             }
@@ -449,7 +449,7 @@ impl Drop for ContextInner {
         if let Ok(mut supervisor) = self.supervisor.lock()
             && let Err(error) = supervisor.wait()
         {
-            eprintln!("zed sandbox: waiting for supervisor failed: {error}");
+            eprintln!("asteriden sandbox: waiting for supervisor failed: {error}");
         }
         if let Some(reader) = self.reader.lock().ok().and_then(|mut reader| reader.take()) {
             reader.join().ok();
@@ -613,7 +613,7 @@ impl Drop for Sandbox {
                 .context
                 .call(Request::DestroySandbox { sandbox: self.id }, &[])
         {
-            eprintln!("zed sandbox: destroying sandbox failed: {error:#}");
+            eprintln!("asteriden sandbox: destroying sandbox failed: {error:#}");
         }
         // Only now: the destroy round trip went through the control thread
         // after every denial the supervisor sent before it, so all of them
@@ -625,7 +625,7 @@ impl Drop for Sandbox {
             .remove(&self.id);
         if let Err(error) = std::fs::remove_dir_all(&self.temp_dir) {
             eprintln!(
-                "zed sandbox: removing {} failed: {error}",
+                "asteriden sandbox: removing {} failed: {error}",
                 self.temp_dir.display()
             );
         }

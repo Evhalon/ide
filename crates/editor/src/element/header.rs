@@ -160,7 +160,7 @@ impl EditorElement {
             latest_selection_anchors,
         );
 
-        let editor_bg_color = cx.theme().colors().editor_background;
+        let editor_bg_color = cx.theme().colors().editor_backdrop();
 
         let selected = selected_buffer_ids.contains(&excerpt.buffer_id());
 

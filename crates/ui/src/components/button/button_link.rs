@@ -3,7 +3,7 @@ use gpui::{IntoElement, Window, prelude::*};
 use crate::{ButtonLike, prelude::*};
 
 /// A button that takes an underline to look like a regular web link.
-/// It also contains an arrow icon to communicate the link takes you out of Zed.
+/// It also contains an arrow icon to communicate the link takes you out of Asteriden.
 ///
 /// # Usage Example
 ///
@@ -90,7 +90,7 @@ impl Component for ButtonLink {
             .gap_6()
             .child(example_group(vec![single_example(
                 "Simple",
-                ButtonLink::new("zed.dev", "https://zed.dev").into_any_element(),
+                ButtonLink::new("github.com", "https://github.com/Evhalon/ide").into_any_element(),
             )]))
             .into_any_element()
     }

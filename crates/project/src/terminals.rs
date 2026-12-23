@@ -16,11 +16,12 @@ use std::{
 };
 use task::{Shell, ShellBuilder, ShellKind, SpawnInTerminal};
 use terminal::{
-    Terminal, TerminalBuilder, TerminalMode, insert_zed_terminal_env,
-    terminal_settings::TerminalSettings,
+    HeadlessTerminal, Terminal, TerminalBuilder, TerminalMode, insert_zed_terminal_env,
+    terminal_settings::TerminalSettings, zsh_integration,
 };
 use util::{
-    command::new_std_command, get_default_system_shell, get_system_shell, maybe, rel_path::RelPath,
+    ResultExt as _, command::new_std_command, get_default_system_shell, get_system_shell, maybe,
+    rel_path::RelPath,
 };
 
 use crate::{Project, ProjectPath};
@@ -431,12 +432,24 @@ impl Project {
                     })?
                     .await;
             }
+            let headless = cx.update(|cx| HeadlessTerminal::is_enabled(cx));
+            // Tests must not write to the user's data directory.
+            let integrate_shell = settings.shell_integration
+                && !headless
+                && !cfg!(any(test, feature = "test-support"));
+            let (shell, env) = if integrate_shell {
+                let shell = settings.shell;
+                cx.background_spawn(async move { integrate_zsh(shell, env) })
+                    .await
+            } else {
+                (settings.shell, env)
+            };
             let builder = project
                 .update(cx, move |_, cx| {
                     TerminalBuilder::new(
                         local_path.map(|path| path.to_path_buf()),
                         TerminalMode::interactive(),
-                        settings.shell,
+                        shell,
                         env,
                         settings.cursor_shape,
                         settings.alternate_scroll,
@@ -782,6 +795,27 @@ fn create_remote_shell(
             reservation,
         })
     })
+}
+
+/// Leaves the shell as it is when it is not zsh or the scripts cannot be written.
+fn integrate_zsh(
+    shell: Shell,
+    mut env: HashMap<String, String>,
+) -> (Shell, HashMap<String, String>) {
+    let system_shell = get_system_shell();
+    if !cfg!(target_os = "macos") || !zsh_integration::is_supported(&shell, &system_shell) {
+        return (shell, env);
+    }
+    let directory = paths::data_dir().join("shell_integration").join("zsh");
+    if zsh_integration::install(&directory).log_err().is_none() {
+        return (shell, env);
+    }
+    zsh_integration::configure_env(&mut env, &directory, std::env::var("ZDOTDIR").ok());
+    let shell = match (shell, std::env::var("USER")) {
+        (Shell::System, Ok(user)) => zsh_integration::quiet_login_shell(&system_shell, &user),
+        (shell, _) => shell,
+    };
+    (shell, env)
 }
 
 fn format_task_for_activation(

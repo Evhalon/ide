@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Prints the version of the next release: the patch after the latest published one, or the version
+# in crates/zed/Cargo.toml when that is higher (raise it there for a minor or major release).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+manifest_url="https://github.com/Evhalon/ide/releases/latest/download/zed-macos-aarch64.json"
+
+base="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' "$root/crates/zed/Cargo.toml" | head -n 1)"
+[[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version in Cargo.toml: '$base'" >&2; exit 1; }
+
+manifest="$(mktemp)"
+trap 'rm -f "$manifest"' EXIT
+status="$(curl -sSL -o "$manifest" -w '%{http_code}' "$manifest_url")"
+case "$status" in
+    200) latest="$(jq -r '.version' "$manifest")" ;;
+    404) echo "$base"; exit 0 ;;
+    *) echo "cannot read the latest release (HTTP $status)" >&2; exit 1 ;;
+esac
+[[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid published version: '$latest'" >&2; exit 1; }
+
+IFS=. read -r major minor patch <<< "$latest"
+next="$major.$minor.$((patch + 1))"
+printf '%s\n%s\n' "$base" "$next" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1

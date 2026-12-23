@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{App, IntoElement, Rems, RenderOnce, Size, Styled, Window, svg};
+use gpui::{App, IntoElement, Rems, RenderOnce, Size, Styled, Window, rgb, svg};
 use gpui::{TimedTransformation, Transformation};
 use serde::{Deserialize, Serialize};
 use strum::{EnumIter, EnumString, IntoStaticStr};
@@ -21,6 +21,7 @@ pub enum VectorName {
     ProUserStamp,
     StudentStamp,
     ZedLogo,
+    ZedLogoAsteroid,
     ZedXCopilot,
 }
 
@@ -112,6 +113,59 @@ impl RenderOnce for Vector {
     }
 }
 
+const LOGO_RED: u32 = 0xf5222f;
+
+/// The app logo: a red trail around a white asteroid, whatever the theme.
+#[derive(IntoElement)]
+pub struct AppLogo {
+    size: Rems,
+    inverted: bool,
+}
+
+impl AppLogo {
+    pub fn new(size: Rems) -> Self {
+        Self {
+            size,
+            inverted: false,
+        }
+    }
+
+    /// Swaps the colors: a red asteroid in a white trail, which is dark on light themes because
+    /// white would disappear in their background.
+    pub fn inverted(mut self) -> Self {
+        self.inverted = true;
+        self
+    }
+}
+
+impl RenderOnce for AppLogo {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let red = Color::Custom(rgb(LOGO_RED).into());
+        let (trail, asteroid) = if !self.inverted {
+            (red, Color::Custom(gpui::white()))
+        } else if cx.theme().appearance().is_light() {
+            (Color::Default, red)
+        } else {
+            (Color::Custom(gpui::white()), red)
+        };
+
+        div()
+            .relative()
+            .flex_none()
+            .size(self.size)
+            .child(
+                Vector::square(VectorName::ZedLogo, self.size)
+                    .color(trail),
+            )
+            .child(
+                div().absolute().inset_0().child(
+                    Vector::square(VectorName::ZedLogoAsteroid, self.size)
+                        .color(asteroid),
+                ),
+            )
+    }
+}
+
 impl Component for Vector {
     fn scope() -> ComponentScope {
         ComponentScope::Images
@@ -172,7 +226,7 @@ impl Component for Vector {
                 example_group_with_title(
                     "Different Vectors",
                     vec![single_example(
-                        "Zed X Copilot",
+                        "Asteriden X Copilot",
                         Vector::square(VectorName::ZedXCopilot, rems_from_px(100_f32))
                             .into_any_element(),
                     )],

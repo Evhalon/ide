@@ -2747,12 +2747,6 @@ impl ThreadView {
     fn emit_thread_error_telemetry(&self, error: &ThreadError, cx: &mut Context<Self>) {
         let (error_kind, acp_error_code, message): (&str, Option<SharedString>, SharedString) =
             match error {
-                ThreadError::ZedPaymentRequired => (
-                    "payment_required",
-                    None,
-                    "You reached your free usage limit. Upgrade to Zed Pro for more prompts."
-                        .into(),
-                ),
                 ThreadError::Refusal => {
                     let model_or_agent_name = self.current_model_name(cx);
                     let message = format!(
@@ -8582,7 +8576,7 @@ impl ThreadView {
                 (self.is_subagent() && self.is_thread_feedback_enabled(cx)).then(|| {
                     let feedback = self.thread_feedback.feedback;
                     let tooltip_meta =
-                        "Rating the thread sends all of your current conversation to the Zed team.";
+                        "Rate the last response of this thread.";
 
                     h_flex()
                         .child(
@@ -8672,19 +8666,9 @@ impl ThreadView {
             .into_any_element()
     }
 
-    fn is_thread_feedback_enabled(&self, cx: &App) -> bool {
-        util::maybe!({
-            let project = self.thread.read(cx).project().read(cx);
-            let user_store = project.user_store();
-            if let Some(configuration) = user_store.read(cx).current_organization_configuration() {
-                if !configuration.is_agent_thread_feedback_enabled {
-                    return false;
-                }
-            }
-
-            AgentSettings::get_global(cx).enable_feedback
-                && self.thread.read(cx).connection().telemetry().is_some()
-        })
+    /// Ratings can only be sent to Zed's cloud, which this app doesn't use.
+    fn is_thread_feedback_enabled(&self, _cx: &App) -> bool {
+        false
     }
 
     // The local slash commands the message editor should currently expose.
@@ -13163,11 +13147,10 @@ impl ThreadView {
             ThreadError::AuthenticationRequired(error) => {
                 self.render_authentication_required_error(error.clone(), cx)
             }
-            ThreadError::ZedPaymentRequired => self.render_zed_payment_required_error(cx),
             ThreadError::RateLimitExceeded { provider } => self.render_error_callout(
                 "Rate Limit Reached",
                 format!(
-                    "{provider}'s rate limit was reached. Zed will retry automatically. \
+                    "{provider}'s rate limit was reached. Asteriden will retry automatically. \
                     You can also wait a moment and try again."
                 )
                 .into(),
@@ -13178,7 +13161,7 @@ impl ThreadView {
             ThreadError::ServerOverloaded { provider } => self.render_error_callout(
                 "Provider Unavailable",
                 format!(
-                    "{provider}'s servers are temporarily unavailable. Zed will retry \
+                    "{provider}'s servers are temporarily unavailable. Asteriden will retry \
                     automatically. If the problem persists, check the provider's status page."
                 )
                 .into(),
@@ -13198,7 +13181,7 @@ impl ThreadView {
             ThreadError::StreamError { provider } => self.render_error_callout(
                 "Connection Interrupted",
                 format!(
-                    "The connection to {provider}'s API was interrupted. Zed will retry \
+                    "The connection to {provider}'s API was interrupted. Asteriden will retry \
                     automatically. If the problem persists, check your network connection."
                 )
                 .into(),
@@ -13247,7 +13230,7 @@ impl ThreadView {
                 "API Error",
                 format!(
                     "{provider}'s API returned an unexpected error. \
-                    If the problem persists, try switching models or restarting Zed."
+                    If the problem persists, try switching models or restarting Asteriden."
                 )
                 .into(),
                 true,
@@ -13292,51 +13275,6 @@ impl ThreadView {
                     .gap_0p5()
                     .child(self.authenticate_button(cx))
                     .child(self.create_copy_button(error)),
-            )
-            .dismiss_action(self.dismiss_error_button(cx))
-    }
-
-    fn render_zed_payment_required_error(&self, cx: &mut Context<Self>) -> Callout {
-        const ERROR_MESSAGE: &str =
-            "You reached your free usage limit. Upgrade to Zed Pro for more prompts.";
-        const PLAN_WITHOUT_HOSTED_MODELS_ERROR_MESSAGE: &str = "Your organization's plan doesn't have access to Zed's hosted models. Create a new organization to subscribe to a plan that does.";
-
-        let is_on_zed_trial_or_pay_as_you_go = matches!(
-            self.thread
-                .read(cx)
-                .project()
-                .read(cx)
-                .user_store()
-                .read(cx)
-                .plan(),
-            Some(cloud_api_types::Plan::ZedTrial | cloud_api_types::Plan::ZedPayAsYouGo)
-        );
-        let (message, action) = if is_on_zed_trial_or_pay_as_you_go {
-            (
-                PLAN_WITHOUT_HOSTED_MODELS_ERROR_MESSAGE,
-                Button::new("manage_subscription", "Manage Subscription")
-                    .label_size(LabelSize::Small)
-                    .style(ButtonStyle::Tinted(ui::TintColor::Accent))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.clear_thread_error(cx);
-                        cx.open_url(&zed_urls::account_url(cx));
-                    }))
-                    .into_any_element(),
-            )
-        } else {
-            (ERROR_MESSAGE, self.upgrade_button(cx).into_any_element())
-        };
-
-        Callout::new()
-            .severity(Severity::Error)
-            .icon(IconName::XCircle)
-            .title("Free Usage Exceeded")
-            .description(message)
-            .actions_slot(
-                h_flex()
-                    .gap_0p5()
-                    .child(action)
-                    .child(self.create_copy_button(message)),
             )
             .dismiss_action(self.dismiss_error_button(cx))
     }
@@ -13499,18 +13437,6 @@ impl ThreadView {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.clear_thread_error(cx);
                 window.dispatch_action(NewThread.boxed_clone(), cx);
-            }))
-    }
-
-    fn upgrade_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("upgrade", "Upgrade")
-            .label_size(LabelSize::Small)
-            .style(ButtonStyle::Tinted(ui::TintColor::Accent))
-            .on_click(cx.listener({
-                move |this, _, _, cx| {
-                    this.clear_thread_error(cx);
-                    cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx));
-                }
             }))
     }
 

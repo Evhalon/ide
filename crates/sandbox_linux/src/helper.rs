@@ -47,7 +47,7 @@ pub(crate) fn run() -> ! {
     match run_helper() {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            eprintln!("zed sandbox: {error:#}");
+            eprintln!("asteriden sandbox: {error:#}");
             std::process::exit(SETUP_FAILED);
         }
     }
@@ -63,7 +63,7 @@ fn run_helper() -> Result<i32> {
         )
     };
     let (setup, _) = receive_message::<HelperSetup>(setup_socket.as_fd())?
-        .context("Zed closed the setup channel")?;
+        .context("Asteriden closed the setup channel")?;
     drop(setup_socket);
 
     // SAFETY: getuid/getgid can't fail.

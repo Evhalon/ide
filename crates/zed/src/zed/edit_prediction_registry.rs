@@ -112,11 +112,9 @@ fn edit_prediction_provider_config_for_settings(cx: &App) -> Option<EditPredicti
     let settings = &all_language_settings(None, cx).edit_predictions;
     let provider = settings.provider;
     match provider {
-        EditPredictionProvider::None => None,
+        // Zed's hosted predictions are not available here; the value only comes from old settings.
+        EditPredictionProvider::None | EditPredictionProvider::Zed => None,
         EditPredictionProvider::Copilot => Some(EditPredictionProviderConfig::Copilot),
-        EditPredictionProvider::Zed => {
-            Some(EditPredictionProviderConfig::Zed(EditPredictionModel::Zeta))
-        }
         EditPredictionProvider::Codestral => Some(EditPredictionProviderConfig::Codestral),
         EditPredictionProvider::Ollama | EditPredictionProvider::OpenAiCompatibleApi => {
             let custom_settings = if provider == EditPredictionProvider::Ollama {
@@ -301,7 +299,6 @@ mod tests {
     async fn test_sweep_prompt_format_routes_to_sweep_prompt_model(cx: &mut TestAppContext) {
         let app_state = cx.update(|cx| {
             let app_state = AppState::test(cx);
-            client::init(&app_state.client, cx);
             language_model::init(cx);
             app_state
         });
@@ -349,7 +346,6 @@ mod tests {
     async fn test_ollama_provider_routes_to_fim_model(cx: &mut TestAppContext) {
         let app_state = cx.update(|cx| {
             let app_state = AppState::test(cx);
-            client::init(&app_state.client, cx);
             language_model::init(cx);
             app_state
         });
@@ -397,7 +393,6 @@ mod tests {
     ) {
         let app_state = cx.update(|cx| {
             let app_state = AppState::test(cx);
-            client::init(&app_state.client, cx);
             language_model::init(cx);
             client::RefreshLlmTokenListener::register(
                 app_state.client.clone(),

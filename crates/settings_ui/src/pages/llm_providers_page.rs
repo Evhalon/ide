@@ -296,7 +296,7 @@ fn render_api_key_providers_item(
                         )
                         .child(
                             Label::new(format!(
-                                "Or set the {env_var_name} env var and restart Zed for it to take effect."
+                                "Or set the {env_var_name} env var and restart Asteriden for it to take effect."
                             ))
                             .size(LabelSize::XSmall)
                             .color(Color::Muted),
@@ -1342,7 +1342,7 @@ mod tests {
                     .w_full()
                     .debug_selector(|| "provider-row".into())
                     .child(render_inline_body(
-                        "Zed".into(),
+                        "Asteriden".into(),
                         Some("Subscribed to Business".into()),
                         Some(InlineDescription::Text(
                             "You have access to Zed's hosted models through your organization."

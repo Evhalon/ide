@@ -2118,6 +2118,12 @@ mod tests {
     #[gpui::test]
     async fn test_reveal_binary_file_preserves_folded_header_position(cx: &mut TestAppContext) {
         init_test(cx);
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.editor.scroll_beyond_last_line =
+                    Some(settings::ScrollBeyondLastLine::OnePage);
+            });
+        });
 
         let fs = FakeFs::new(cx.executor());
         fs.insert_tree(

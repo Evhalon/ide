@@ -150,6 +150,8 @@ pub struct Picker<D: PickerDelegate> {
     /// picker open while that menu has focus.
     actions_menu_handle: PopoverMenuHandle<ContextMenu>,
     reopenable: bool,
+    /// Whether the picker uses the glass palette look, see [`Picker::palette`].
+    palette: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -644,6 +646,7 @@ impl<D: PickerDelegate> Picker<D> {
             size_bounds,
             actions_menu_handle: PopoverMenuHandle::default(),
             reopenable: true,
+            palette: false,
         };
         // give delegate the initial preview layout
         this.delegate
@@ -1485,7 +1488,7 @@ impl<D: PickerDelegate> Picker<D> {
                 self.delegate.separators_after_indices().contains(&ix),
                 |picker| {
                     picker
-                        .border_color(cx.theme().colors().border_variant)
+                        .border_color(self.hairline_color(cx))
                         .border_b_1()
                         .py(px(-1.0))
                 },
@@ -1531,7 +1534,8 @@ impl<D: PickerDelegate> Picker<D> {
             )
             .with_sizing_behavior(sizing_behavior)
             .flex_grow_1()
-            .py_1()
+            .py_1p5()
+            .when(self.palette, |this| this.pb_2())
             .track_scroll(&scroll_handle)
             .into_any_element(),
             ElementContainer::List(state) => list(
@@ -1542,7 +1546,7 @@ impl<D: PickerDelegate> Picker<D> {
             )
             .with_sizing_behavior(sizing_behavior)
             .flex_grow_1()
-            .py(DynamicSpacing::Base04.rems(cx))
+            .py(DynamicSpacing::Base06.rems(cx))
             .into_any_element(),
         }
     }

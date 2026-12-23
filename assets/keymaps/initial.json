@@ -1,9 +1,9 @@
-// Zed keymap
+// Asteriden keymap
 //
-// For information on binding keys, see the Zed
-// documentation: https://zed.dev/docs/key-bindings
+// For information on binding keys, see the Asteriden
+// documentation: https://github.com/Evhalon/ide/blob/main/docs/src/key-bindings.md
 //
-// To see the default key bindings run `zed: open default keymap`
+// To see the default key bindings run `asteriden: open default keymap`
 // from the command palette.
 [
   {

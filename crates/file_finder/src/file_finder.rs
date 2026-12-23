@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod file_finder_tests;
+mod finder_row;
 #[cfg(test)]
 mod multi_select_tests;
+mod open_animation;
 
 use futures::future::join_all;
 pub use open_path_prompt::OpenPathDelegate;
@@ -16,8 +18,8 @@ use fuzzy::{StringMatch, StringMatchCandidate};
 use fuzzy_nucleo::{PathMatch, PathMatchCandidate};
 use gpui::{
     Action, AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    KeyContext, Modifiers, ModifiersChangedEvent, ParentElement, Render, Styled, Task, TaskExt,
-    WeakEntity, Window, actions,
+    FontWeight, KeyContext, Modifiers, ModifiersChangedEvent, ParentElement, Render, Styled, Task,
+    TaskExt, WeakEntity, Window, actions,
 };
 use language::{BufferSnapshot, Point};
 use open_path_prompt::{OpenPathPrompt, file_finder_settings::FileFinderSettings};
@@ -39,7 +41,7 @@ use std::{
     },
     time::Duration,
 };
-use ui::{Checkbox, HighlightedLabel, ListItem, ListItemSpacing, Tooltip, prelude::*};
+use ui::{Checkbox, HighlightedLabel, Tooltip, prelude::*};
 use util::{
     ResultExt, maybe,
     paths::{PathStyle, PathWithPosition},
@@ -69,6 +71,7 @@ pub struct FileFinder {
     picker: Entity<Picker<FileFinderDelegate>>,
     picker_focus_handle: FocusHandle,
     init_modifiers: Option<Modifiers>,
+    _end_row_cascade: Task<()>,
 }
 
 pub fn init(cx: &mut App) {
@@ -212,6 +215,8 @@ impl FileFinder {
         let picker = cx.new(|cx| {
             Picker::uniform_list_with_preview(delegate, preview, window, cx)
                 .initial_width(Rems::from_pixels(modal_max_width, window))
+                .max_height(FINDER_MAX_HEIGHT)
+                .palette()
         });
         let picker_focus_handle = picker.focus_handle(cx);
         picker.update(cx, |picker, cx| {
@@ -222,7 +227,18 @@ impl FileFinder {
             }
             picker.delegate.refresh_history(window, cx);
         });
+        let end_row_cascade = cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(open_animation::CASCADE_WINDOW)
+                .await;
+            this.update(cx, |this, cx| {
+                this.picker
+                    .update(cx, |picker, _| picker.delegate.cascade_rows = false);
+            })
+            .ok();
+        });
         Self {
+            _end_row_cascade: end_row_cascade,
             picker,
             picker_focus_handle,
             init_modifiers: window.modifiers().modified().then_some(window.modifiers()),
@@ -358,11 +374,13 @@ impl FileFinder {
     }
 
     pub fn modal_max_width(width_setting: ModalWidthContent, window: &mut Window) -> Pixels {
-        let small_width = picker::DEFAULT_MODAL_WIDTH.to_pixels(window.rem_size());
+        let small_width = FINDER_WIDTH.to_pixels(window.rem_size());
         width_setting.to_pixels(small_width, window.viewport_size().width)
     }
 }
 
+const FINDER_WIDTH: Rems = Rems(40.);
+const FINDER_MAX_HEIGHT: Rems = Rems(28.);
 const MAX_SEED_QUERY_LENGTH: usize = 100;
 
 /// Flattens a selection into a single-line file query, capped to a sane length,
@@ -384,7 +402,7 @@ impl Render for FileFinder {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let key_context = self.picker.read(cx).delegate.key_context(window, cx);
 
-        v_flex()
+        let panel = v_flex()
             .key_context(key_context)
             .on_modifiers_changed(cx.listener(Self::handle_modifiers_changed))
             .on_action(cx.listener(Self::handle_select_prev))
@@ -394,7 +412,8 @@ impl Render for FileFinder {
             .on_action(cx.listener(Self::go_to_file_split_up))
             .on_action(cx.listener(Self::go_to_file_split_down))
             .on_action(cx.listener(Self::open_without_dismiss))
-            .child(self.picker.clone())
+            .child(self.picker.clone());
+        open_animation::animate_panel(panel)
     }
 }
 
@@ -422,6 +441,9 @@ pub struct FileFinderDelegate {
     include_ignored: Option<bool>,
     include_ignored_refresh: Task<()>,
     debounce_next_refresh: bool,
+    /// Whether rows still animate in. Set only while the finder is opening, so
+    /// rows brought in by typing or scrolling appear at once.
+    cascade_rows: bool,
 }
 
 /// Use a custom ordering for file finder: the regular one
@@ -1101,6 +1123,7 @@ impl FileFinderDelegate {
             include_ignored: include_ignored.or(FileFinderSettings::get_global(cx).include_ignored),
             include_ignored_refresh: Task::ready(()),
             debounce_next_refresh: false,
+            cascade_rows: true,
         }
     }
 
@@ -1671,22 +1694,16 @@ impl FileFinderDelegate {
             let file_finder_settings = FileFinderSettings::get_global(cx);
             let max_width =
                 FileFinder::modal_max_width(file_finder_settings.modal_max_width, window);
-            let (normal_em, small_em) = {
+            let small_em = {
                 let style = window.text_style();
                 let font_id = window.text_system().resolve_font(&style.font());
-                let font_size = TextSize::Default.rems(cx).to_pixels(window.rem_size());
-                let normal = cx
-                    .text_system()
-                    .em_width(font_id, font_size)
-                    .unwrap_or(px(16.));
                 let font_size = TextSize::Small.rems(cx).to_pixels(window.rem_size());
-                let small = cx
-                    .text_system()
+                cx.text_system()
                     .em_width(font_id, font_size)
-                    .unwrap_or(px(10.));
-                (normal, small)
+                    .unwrap_or(px(10.))
             };
-            let budget = full_path_budget(&file_name, normal_em, small_em, max_width);
+            let path_width = max_width - finder_row::ROW_CHROME_WIDTH.to_pixels(window.rem_size());
+            let budget = full_path_budget(small_em, path_width);
             // If the computed budget is zero, we certainly won't be able to achieve it,
             // so no point trying to elide the path.
             if budget > 0 && full_path.len() > budget {
@@ -2109,17 +2126,14 @@ impl FileFinderDelegate {
     }
 }
 
-fn full_path_budget(
-    file_name: &str,
-    normal_em: Pixels,
-    small_em: Pixels,
-    max_width: Pixels,
-) -> usize {
-    (((max_width / 0.8) - file_name.len() * normal_em) / small_em) as usize
+/// How many characters of a path fit in `path_width`, assuming that the average
+/// character is narrower than an em.
+fn full_path_budget(small_em: Pixels, path_width: Pixels) -> usize {
+    ((path_width / 0.8) / small_em) as usize
 }
 
 impl PickerDelegate for FileFinderDelegate {
-    type ListItem = ListItem;
+    type ListItem = AnyElement;
 
     fn name() -> &'static str {
         "file finder"
@@ -2259,6 +2273,7 @@ impl PickerDelegate for FileFinderDelegate {
                 .store(false, atomic::Ordering::Release);
             Task::ready(())
         } else {
+            self.cascade_rows = false;
             let path_style = self.project.read(cx).path_style(cx);
             let raw_query = raw_query.to_owned();
             let search_in_flight = self.search_in_flight.clone();
@@ -2440,6 +2455,27 @@ impl PickerDelegate for FileFinderDelegate {
         self.render_match_impl(ix, selected, Some(checkbox), window, cx)
     }
 
+    fn render_header(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Picker<Self>>,
+    ) -> Option<AnyElement> {
+        Some(
+            div()
+                .flex_none()
+                .px_5()
+                .pt_3()
+                .pb_1()
+                .child(
+                    Label::new(self.section_title())
+                        .size(LabelSize::Small)
+                        .weight(FontWeight::SEMIBOLD)
+                        .color(Color::Muted),
+                )
+                .into_any_element(),
+        )
+    }
+
     fn actions_menu(
         &self,
         _window: &mut Window,
@@ -2463,6 +2499,17 @@ impl PickerDelegate for FileFinderDelegate {
 }
 
 impl FileFinderDelegate {
+    /// Names the group at the top of the list. It is a single fixed heading
+    /// because search results interleave recent files with the others by score.
+    fn section_title(&self) -> &'static str {
+        let starts_with_history = matches!(self.matches.get(0), Some(Match::History { .. }));
+        if self.latest_search_query.is_none() || (self.separate_history && starts_with_history) {
+            "Recent files"
+        } else {
+            "Files"
+        }
+    }
+
     fn render_match_impl(
         &self,
         ix: usize,
@@ -2470,7 +2517,7 @@ impl FileFinderDelegate {
         checkbox: Option<AnyElement>,
         window: &mut Window,
         cx: &mut Context<Picker<Self>>,
-    ) -> Option<ListItem> {
+    ) -> Option<AnyElement> {
         let settings = FileFinderSettings::get_global(cx);
 
         let path_match = self.matches.get(ix)?;
@@ -2478,7 +2525,7 @@ impl FileFinderDelegate {
         let (file_name_label, full_path_label) = self.labels_for_match(path_match, window, cx);
 
         let start_icon = match path_match {
-            Match::CreateNew(_) => Some(Icon::new(IconName::Plus).size(IconSize::Small)),
+            Match::CreateNew(_) => Some(Icon::new(IconName::Plus)),
             Match::Channel { .. } => Some(Icon::new(IconName::Hash).color(Color::Muted)),
             _ => maybe!({
                 if !settings.file_icons {
@@ -2502,49 +2549,22 @@ impl FileFinderDelegate {
             }
         });
 
-        let start_slot: Option<AnyElement> = match (checkbox, start_icon) {
-            (Some(checkbox), icon) => Some(
-                h_flex()
-                    .gap_1p5()
-                    .child(checkbox)
-                    .children(icon)
-                    .into_any_element(),
-            ),
-            (None, icon) => icon.map(IntoElement::into_any_element),
-        };
+        let row = finder_row::FinderRow {
+            index: ix,
+            selected,
+            checkbox,
+            icon: start_icon,
+            file_name: file_name_label,
+            path: full_path_label,
+            is_recent: matches!(path_match, Match::History { .. }),
+        }
+        .render(cx);
 
-        let end_slot: Option<AnyElement> = match path_match {
-            Match::History { .. } => Some(
-                Icon::new(IconName::HistoryRerun)
-                    .color(Color::Muted)
-                    .size(IconSize::Small)
-                    .into_any_element(),
-            ),
-            Match::Search(_) | Match::Absolute(_) | Match::Channel { .. } => Some(
-                div()
-                    .flex_none()
-                    .size(IconSize::Small.rems())
-                    .into_any_element(),
-            ),
-            Match::CreateNew(_) => None,
-        };
-
-        Some(
-            ListItem::new(ix)
-                .spacing(ListItemSpacing::Sparse)
-                .inset(true)
-                .toggle_state(selected)
-                .start_slot::<AnyElement>(start_slot)
-                .child(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .gap_1p5()
-                        .child(file_name_label.flex_none().truncate_middle())
-                        .child(full_path_label.flex_1().truncate_start()),
-                )
-                .end_slot::<AnyElement>(end_slot),
-        )
+        Some(if self.cascade_rows {
+            open_animation::animate_row(row, ix).into_any_element()
+        } else {
+            row.into_any_element()
+        })
     }
 }
 

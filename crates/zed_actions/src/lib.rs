@@ -20,7 +20,7 @@ pub struct OpenBrowser {
     pub url: Arc<str>,
 }
 
-/// Opens a zed:// URL within the application.
+/// Opens an Asteriden URL within the application.
 #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
 #[action(namespace = zed)]
 #[serde(deny_unknown_fields)]
@@ -59,22 +59,16 @@ actions!(
         /// Opens the keymap editor.
         #[action(deprecated_aliases = ["zed_actions::OpenKeymapEditor"])]
         OpenKeymap,
-        /// Opens account settings.
-        OpenAccountSettings,
         /// Opens server settings.
         OpenServerSettings,
         /// Quits the application.
         Quit,
-        /// Shows information about Zed.
+        /// Shows information about Asteriden.
         About,
         /// Opens the documentation website.
         OpenDocs,
         /// Views open source licenses.
         OpenLicenses,
-        /// Opens the Zed status page.
-        OpenStatusPage,
-        /// Opens the Zed merch store.
-        GetMerch,
         /// Opens the telemetry log.
         OpenTelemetryLog,
         /// Opens the performance profiler.
@@ -321,7 +315,7 @@ pub enum NewWorktreeBranchTarget {
 #[action(namespace = git)]
 #[serde(deny_unknown_fields)]
 pub struct CreateWorktree {
-    /// When this is None, Zed will randomly generate a worktree name.
+    /// When this is None, Asteriden will randomly generate a worktree name.
     pub worktree_name: Option<String>,
     pub branch_target: NewWorktreeBranchTarget,
 }
@@ -446,8 +440,6 @@ pub mod feedback {
     actions!(
         feedback,
         [
-            /// Opens email client to send feedback to Zed support.
-            EmailZed,
             /// Opens the bug report form.
             FileBugReport,
             /// Opens the feature request form.
@@ -666,6 +658,73 @@ pub mod agent {
     }
 }
 
+pub mod local_history {
+    use gpui::actions;
+
+    actions!(
+        local_history,
+        [
+            /// Shows the saved versions of the current file.
+            ShowHistory,
+            /// Shows the saved versions of the selected lines.
+            ShowHistoryForSelection,
+            /// Shows the saved versions of every file in the project.
+            ShowProjectHistory,
+            /// Lists the most recent changes in the project.
+            RecentChanges,
+            /// Marks the current state of the project with a name.
+            PutLabel,
+        ]
+    );
+}
+
+pub mod git_tools {
+    use gpui::actions;
+
+    actions!(
+        git_tools,
+        [
+            /// Compares the current file with one of its revisions.
+            CompareWithRevision,
+            /// Shows the commits that changed the selected lines.
+            ShowHistoryForSelection,
+            /// Shows the last commit that changed the current file.
+            ShowCurrentRevision,
+            /// Merges a branch into the current one.
+            Merge,
+            /// Rebases the current branch onto another one.
+            Rebase,
+            /// Creates a tag.
+            NewTag,
+            /// Moves HEAD to another commit.
+            ResetHead,
+            /// Adds, edits and removes the remotes of the repository.
+            ManageRemotes,
+            /// Creates a secret GitHub gist from the selection or the file.
+            CreateGist,
+            /// Creates a private GitLab snippet from the selection or the file.
+            CreateSnippet,
+        ]
+    );
+}
+
+pub mod merge_tool {
+    use gpui::Action;
+    use schemars::JsonSchema;
+    use serde::Deserialize;
+
+    /// Opens the merge tool for a file with conflicts.
+    #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
+    #[action(namespace = merge_tool)]
+    #[serde(deny_unknown_fields)]
+    pub struct OpenConflictedFile {
+        /// Worktree that contains the file.
+        pub worktree_id: u64,
+        /// Path of the file relative to the worktree, with `/` as separator.
+        pub path: String,
+    }
+}
+
 pub mod assistant {
     use gpui::actions;
 
@@ -805,13 +864,6 @@ pub mod outline {
     pub static TOGGLE_OUTLINE: OnceLock<fn(AnyView, &mut Window, &mut App)> = OnceLock::new();
 }
 
-actions!(
-    zed_predict_onboarding,
-    [
-        /// Opens the Zed Predict onboarding modal.
-        OpenZedPredictOnboarding
-    ]
-);
 actions!(
     call_hierarchy,
     [ShowIncomingCalls, ShowOutgoingCalls, ToggleDirection]

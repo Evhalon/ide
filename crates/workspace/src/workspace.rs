@@ -1,4 +1,5 @@
 pub mod active_file_name;
+mod card_layout;
 pub mod dock;
 pub mod history_manager;
 pub mod invalid_item_view;
@@ -43,12 +44,13 @@ pub use toast_layer::{ToastAction, ToastLayer, ToastView};
 
 use agent_settings::AgentSettings;
 use anyhow::{Context as _, Result, anyhow};
+use card_layout::CardExt as _;
 use client::{
     ChannelId, Client, ErrorExt, ParticipantIndex, Status, TypedEnvelope, User, UserStore,
     proto::{self, ErrorCode, PanelId, PeerId},
 };
 use collections::{HashMap, HashSet, TypeIdHashMap, hash_map};
-use dock::{Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
+use dock::{Dock, DockPosition, PanelHandle, PanelRail, RESIZE_HANDLE_SIZE};
 use fs::Fs;
 use futures::{
     Future, FutureExt, StreamExt,
@@ -1534,7 +1536,6 @@ impl AppState {
         let workspace_store = cx.new(|cx| WorkspaceStore::new(client.clone(), cx));
 
         theme_settings::init(theme::LoadThemes::JustBase, cx);
-        client::init(&client, cx);
 
         Arc::new(Self {
             client,
@@ -1705,6 +1706,7 @@ pub struct Workspace {
     zoomed_position: Option<DockPosition>,
     maximized_pane: Option<WeakEntity<Pane>>,
     center: PaneGroup,
+    panel_rail: Entity<PanelRail>,
     left_dock: Entity<Dock>,
     bottom_dock: Entity<Dock>,
     right_dock: Entity<Dock>,
@@ -2107,20 +2109,20 @@ impl Workspace {
         let left_dock = Dock::new(DockPosition::Left, modal_layer.clone(), window, cx);
         let bottom_dock = Dock::new(DockPosition::Bottom, modal_layer.clone(), window, cx);
         let right_dock = Dock::new(DockPosition::Right, modal_layer.clone(), window, cx);
-        let left_dock_buttons = cx.new(|cx| PanelButtons::new(left_dock.clone(), cx));
-        let bottom_dock_buttons = cx.new(|cx| PanelButtons::new(bottom_dock.clone(), cx));
-        let right_dock_buttons = cx.new(|cx| PanelButtons::new(right_dock.clone(), cx));
+        let panel_rail = cx.new(|cx| {
+            PanelRail::new(
+                left_dock.clone(),
+                bottom_dock.clone(),
+                right_dock.clone(),
+                cx,
+            )
+        });
         let multi_workspace = window
             .root::<MultiWorkspace>()
             .flatten()
             .map(|mw| mw.downgrade());
-        let status_bar = cx.new(|cx| {
-            let mut status_bar = StatusBar::new(&center_pane, multi_workspace.clone(), window, cx);
-            status_bar.add_left_item(left_dock_buttons, window, cx);
-            status_bar.add_right_item(right_dock_buttons, window, cx);
-            status_bar.add_right_item(bottom_dock_buttons, window, cx);
-            status_bar
-        });
+        let status_bar =
+            cx.new(|cx| StatusBar::new(&center_pane, multi_workspace.clone(), window, cx));
 
         let session_id = app_state.session.read(cx).id().to_owned();
 
@@ -2240,6 +2242,7 @@ impl Workspace {
             region_focus_handles: RegionFocusHandles::new(cx),
             notifications: Notifications::default(),
             suppressed_notifications: HashSet::default(),
+            panel_rail,
             left_dock,
             bottom_dock,
             right_dock,
@@ -7516,7 +7519,7 @@ impl Workspace {
 
             let Some(task) = task else {
                 anyhow::bail!(
-                    "failed to construct view from leader (maybe from a different version of zed?)"
+                    "failed to construct view from leader (maybe from a different version of Asteriden?)"
                 );
             };
 
@@ -9051,6 +9054,13 @@ impl Workspace {
     /// If closing the current modal fails (e.g., due to `on_before_dismiss` returning
     /// `DismissDecision::Dismiss(false)` or `DismissDecision::Pending`), the new modal
     /// will not be shown.
+    /// Adds a menu to the panel rail, for tools that aren't panels.
+    pub fn set_tools_menu(&mut self, menu: impl Into<AnyView>, cx: &mut Context<Self>) {
+        let menu = menu.into();
+        self.panel_rail
+            .update(cx, |rail, cx| rail.set_tools_menu(menu, cx));
+    }
+
     pub fn toggle_modal<V: ModalView, B>(&mut self, window: &mut Window, cx: &mut App, build: B)
     where
         B: FnOnce(&mut Window, &mut Context<V>) -> V,
@@ -9200,6 +9210,10 @@ impl Workspace {
             .child(dock.clone())
             .children(leader_border);
 
+        if dock.read(cx).visible_panel().is_some() {
+            container = card_layout::dock_card(container, position, cx);
+        }
+
         // Apply sizing only when the dock is open. When closed the dock is still
         // included in the element tree so its focus handle remains mounted — without
         // this, toggle_panel_focus cannot focus the panel when the dock is closed.
@@ -9249,7 +9263,7 @@ impl Workspace {
     }
 
     /// Returns the currently-visible major window regions ("parts"), in a stable
-    /// cyclic order: title bar, left dock, editor, right dock, bottom dock,
+    /// cyclic order: title bar, panel rail, left dock, editor, right dock, bottom dock,
     /// status bar. Closed docks are skipped. Used by
     /// [`FocusNextPart`]/[`FocusPreviousPart`] so keyboard and screen-reader
     /// users can move between regions without a mouse.
@@ -9276,6 +9290,9 @@ impl Workspace {
             // its first control rather than the toolbar container.
             parts.push(FocusablePart::toolbar(self.titlebar_focus_handle.clone()));
         }
+        parts.push(FocusablePart::toolbar(
+            self.panel_rail.read(cx).focus_handle(cx),
+        ));
         parts.extend(dock_part(
             &self.left_dock,
             &self.region_focus_handles.left_dock,
@@ -9404,6 +9421,8 @@ impl Workspace {
                 this.track_focus(&self.region_focus_handles.editor)
             })
             .size_full()
+            .card(cx.theme().colors().editor_background, cx)
+            .card_padding()
             .child(self.center.render(
                 self.zoomed.as_ref(),
                 self.maximized_pane.as_ref(),
@@ -10251,7 +10270,7 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
 impl WorkspaceError for db::FileDbFailure {
     fn primary_message(&self) -> SharedString {
         match self {
-            Self::NewerVersion => "A newer version of Zed changed the database.",
+            Self::NewerVersion => "A newer version of Asteriden changed the database.",
             Self::Other => "Failed to load the database file.",
         }
         .into()
@@ -10260,7 +10279,7 @@ impl WorkspaceError for db::FileDbFailure {
     fn secondary_message(&self) -> Option<SharedString> {
         match self {
             Self::NewerVersion => {
-                Some("Update Zed to restore your workspace; until then, nothing is saved.".into())
+                Some("Update Asteriden to restore your workspace; until then, nothing is saved.".into())
             }
             Self::Other => None,
         }
@@ -10397,6 +10416,7 @@ impl Render for Workspace {
             .map(|(_, notification)| notification.entity_id())
             .collect::<Vec<_>>();
         let bottom_dock_layout = WorkspaceSettings::get_global(cx).bottom_dock_layout;
+        let root_background = card_layout::root_background(cx);
 
         let pane_render_context = PaneRenderContext {
             follower_states: &self.follower_states,
@@ -10418,6 +10438,7 @@ impl Render for Workspace {
             .items_start()
             .text_color(colors.text)
             .overflow_hidden()
+            .bg(root_background)
             // Expose the title bar as an ARIA toolbar so region navigation
             // (FocusNextPart) can reach the top bar's controls and assistive
             // technology announces it as a toolbar. The contained controls form
@@ -10467,19 +10488,15 @@ impl Render for Workspace {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .child(
+                    .child(card_layout::workspace_row(
+                        self.panel_rail.clone(),
                         div()
                             .id("workspace")
-                            .bg(colors.background)
                             .relative()
                             .flex_1()
-                            .w_full()
+                            .min_w_0()
                             .flex()
                             .flex_col()
-                            .overflow_hidden()
-                            .border_t_1()
-                            .border_b_1()
-                            .border_color(colors.border)
                             .child({
                                 let this = cx.entity();
                                 canvas(
@@ -10769,7 +10786,7 @@ impl Render for Workspace {
                                                 .flex()
                                                 .flex_col()
                                                 .flex_1()
-                                                .overflow_hidden()
+                                                .min_w_0()
                                                 .child(
                                                     h_flex()
                                                         .flex_1()
@@ -10833,10 +10850,11 @@ impl Render for Workspace {
                                     .absolute()
                                     .overflow_hidden()
                                     .border_color(colors.border)
-                                    .bg(colors.background)
                                     .child(zoomed_element)
                                     .inset_0()
-                                    .shadow_lg();
+                                    .shadow_lg()
+                                    .card(colors.background.blend(colors.panel_background), cx)
+                                    .card_padding();
 
                                 if !WorkspaceSettings::get_global(cx).zoomed_padding {
                                     return Some(overlay);
@@ -10852,7 +10870,7 @@ impl Render for Workspace {
                                 })
                             }))
                             .children(self.render_notifications(window, cx)),
-                    )
+                    ))
                     .when(self.status_bar_visible(cx), |parent| {
                         parent.child(self.status_bar.clone())
                     })
@@ -11262,7 +11280,7 @@ actions!(
         ///
         /// If you want to open a specific channel, use `zed::OpenZedUrl` with a channel notes URL -
         /// can be copied via "Copy link to section" in the context menu of the channel notes
-        /// buffer. These URLs look like `https://zed.dev/channel/channel-name-CHANNEL_ID/notes`.
+        /// buffer.
         OpenChannelNotes,
         /// Mutes your microphone.
         Mute,
@@ -11290,9 +11308,9 @@ pub struct OpenChannelNotesById {
 actions!(
     zed,
     [
-        /// Opens the Zed log file.
+        /// Opens the Asteriden log file.
         OpenLog,
-        /// Reveals the Zed log file in the system file manager.
+        /// Reveals the Asteriden log file in the system file manager.
         RevealLogInFileManager
     ]
 );
@@ -11546,7 +11564,7 @@ pub fn join_channel(
                         let detail: SharedString = match err.error_code() {
                             ErrorCode::SignedOut => "Please sign in to continue.".into(),
                             ErrorCode::UpgradeRequired => concat!(
-                                "Your are running an unsupported version of Zed. ",
+                                "Your are running an unsupported version of Asteriden. ",
                                 "Please update to continue."
                             )
                             .into(),
@@ -11603,7 +11621,7 @@ pub async fn get_any_active_multi_workspace(
         })
         .await?;
     }
-    activate_any_workspace_window(&mut cx).context("could not open zed")
+    activate_any_workspace_window(&mut cx).context("could not open Asteriden")
 }
 
 pub fn activate_any_workspace_window(cx: &mut AsyncApp) -> Option<WindowHandle<MultiWorkspace>> {
@@ -14008,7 +14026,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: Some("nickname".to_string()),
             remote_host: Some("example.com".to_string()),
-            app_name: "Zed",
+            app_name: "Asteriden",
             branch: Some("main".to_string()),
         };
 
@@ -14064,7 +14082,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: None,
             remote_host: None,
-            app_name: "Zed",
+            app_name: "Asteriden",
             branch: None,
         };
 
@@ -14086,14 +14104,14 @@ mod tests {
     fn test_render_window_title_format_renders_new_variables() {
         let context = WindowTitleContext {
             project_name: "project".to_string(),
-            app_name: "Zed",
+            app_name: "Asteriden",
             branch: Some("feature/foo".to_string()),
             ..Default::default()
         };
 
         assert_eq!(
             render_window_title_format("${projectName}${separator}${appName}", " — ", &context),
-            "project — Zed"
+            "project — Asteriden"
         );
         assert_eq!(
             render_window_title_format("${projectName}${separator}${branch}", " — ", &context),
@@ -14563,7 +14581,7 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("Zed — root1, root2"));
+        assert_eq!(cx.window_title().as_deref(), Some("Asteriden — root1, root2"));
 
         let item = cx.new(|cx| {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new_in_worktree(
@@ -14580,7 +14598,7 @@ mod tests {
         let expected_file_path = path!("/root1/src/one.txt");
         assert_eq!(
             cx.window_title().as_deref(),
-            Some(format!("Zed — root1, root2 — one — {expected_file_path}").as_str())
+            Some(format!("Asteriden — root1, root2 — one — {expected_file_path}").as_str())
         );
     }
 
@@ -17438,6 +17456,9 @@ mod tests {
 
             let center_column_count = workspace.center.full_height_column_count();
             assert_eq!(center_column_count, 2);
+
+            // Drawing measured the workspace again, without the panel rail next to it.
+            workspace.bounds.size.width = px(1920.);
 
             let dock = workspace.right_dock().read(cx);
             assert_eq!(workspace.dock_size(&dock, window, cx).unwrap(), px(640.));
@@ -22278,7 +22299,7 @@ mod tests {
 
         let sibling_button = cx
             .debug_bounds("ICON-Terminal")
-            .expect("sibling panel button should be rendered in the status bar");
+            .expect("sibling panel button should be rendered in the panel rail");
         cx.simulate_click(sibling_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.update_in(cx, |workspace, window, cx| {
@@ -22304,7 +22325,7 @@ mod tests {
 
         let close_button = cx
             .debug_bounds("ICON-Terminal")
-            .expect("active panel button should be rendered in the status bar");
+            .expect("active panel button should be rendered in the panel rail");
         cx.simulate_click(close_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, cx| {

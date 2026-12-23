@@ -44224,7 +44224,11 @@ pub(crate) fn update_test_editor_settings(
 pub(crate) fn init_test(cx: &mut TestAppContext, f: fn(&mut AllLanguageSettingsContent)) {
     cx.update(|cx| {
         assets::Assets.load_test_fonts(cx);
-        let store = SettingsStore::test(cx);
+        let mut store = SettingsStore::test(cx);
+        // The scroll tests need more room below the text than our default leaves.
+        store.update_user_settings(cx, |settings| {
+            settings.editor.scroll_beyond_last_line = Some(ScrollBeyondLastLine::OnePage);
+        });
         cx.set_global(store);
         theme_settings::init(theme::LoadThemes::JustBase, cx);
         release_channel::init(semver::Version::new(0, 0, 0), cx);

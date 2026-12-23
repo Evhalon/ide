@@ -149,7 +149,11 @@ impl Render for StatusBar {
             .w_full()
             .justify_between()
             .gap(DynamicSpacing::Base08.rems(cx))
-            .p(DynamicSpacing::Base04.rems(cx))
+            // Lines the first icon up with the panel rail and the last one with the card's edge.
+            .pl(px(15.))
+            .pr_2()
+            .pb_2()
+            .pt_1()
             .bg(cx.theme().colors().status_bar_background)
             .map(|el| match window.window_decorations() {
                 Decorations::Server => el,

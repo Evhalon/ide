@@ -1,4 +1,4 @@
-//! Provides constructs for the Zed app version and release channel.
+//! Provides constructs for the app version and release channel.
 
 #![deny(missing_docs)]
 
@@ -7,7 +7,7 @@ use std::{env, str::FromStr, sync::LazyLock};
 use gpui::{App, Global};
 use semver::Version;
 
-const ZED_DOCS_URL: &str = "https://zed.dev/docs";
+const DOCS_URL: &str = "https://github.com/Evhalon/ide/blob/main/docs/src";
 
 /// stable | dev | nightly | preview
 pub static RELEASE_CHANNEL_NAME: LazyLock<String> = LazyLock::new(|| {
@@ -51,7 +51,7 @@ pub fn app_identifier() -> &'static str {
     }
 }
 
-/// The Git commit SHA that Zed was built at.
+/// The Git commit SHA that the app was built at.
 #[derive(Clone, Eq, Debug, PartialEq)]
 pub struct AppCommitSha(String);
 
@@ -169,12 +169,22 @@ pub fn init_test(app_version: Version, release_channel: ReleaseChannel, cx: &mut
     cx.set_global(GlobalReleaseChannel(release_channel))
 }
 
-/// Returns the Zed docs URL for the current release channel for the given
-/// `slug`.
-pub fn docs_url(slug: &str, cx: &App) -> String {
-    ReleaseChannel::try_global(cx)
-        .unwrap_or(*RELEASE_CHANNEL)
-        .docs_url(slug)
+/// Returns the URL of the docs page for the given `slug`, such as `tasks` or
+/// `tasks#hooks`. An empty `slug` returns the table of contents.
+pub fn docs_url(slug: &str, _cx: &App) -> String {
+    docs_page_url(slug)
+}
+
+fn docs_page_url(slug: &str) -> String {
+    let (page, anchor) = match slug.split_once('#') {
+        Some((page, anchor)) => (page, Some(anchor)),
+        None => (slug, None),
+    };
+    let page = if page.is_empty() { "SUMMARY" } else { page };
+    match anchor {
+        Some(anchor) => format!("{DOCS_URL}/{page}.md#{anchor}"),
+        None => format!("{DOCS_URL}/{page}.md"),
+    }
 }
 
 impl ReleaseChannel {
@@ -205,10 +215,10 @@ impl ReleaseChannel {
     /// Returns the display name for this [`ReleaseChannel`].
     pub fn display_name(&self) -> &'static str {
         match self {
-            ReleaseChannel::Dev => "Zed Dev",
-            ReleaseChannel::Nightly => "Zed Nightly",
-            ReleaseChannel::Preview => "Zed Preview",
-            ReleaseChannel::Stable => "Zed",
+            ReleaseChannel::Dev => "Asteriden Dev",
+            ReleaseChannel::Nightly => "Asteriden Nightly",
+            ReleaseChannel::Preview => "Asteriden Preview",
+            ReleaseChannel::Stable => "Asteriden",
         }
     }
 
@@ -236,10 +246,10 @@ impl ReleaseChannel {
             // Used as the Wayland application ID and X11 WM_CLASS.
             // Must also match the macOS bundle identifier.
             match self {
-                ReleaseChannel::Dev => "dev.zed.Zed-Dev",
-                ReleaseChannel::Nightly => "dev.zed.Zed-Nightly",
-                ReleaseChannel::Preview => "dev.zed.Zed-Preview",
-                ReleaseChannel::Stable => "dev.zed.Zed",
+                ReleaseChannel::Dev => "it.igsolutions.asteriden.dev",
+                ReleaseChannel::Nightly => "it.igsolutions.asteriden.nightly",
+                ReleaseChannel::Preview => "it.igsolutions.asteriden.preview",
+                ReleaseChannel::Stable => "it.igsolutions.asteriden",
             }
         }
     }
@@ -251,23 +261,6 @@ impl ReleaseChannel {
             Self::Nightly => Some("nightly=1"),
             Self::Preview => Some("preview=1"),
             Self::Stable => None,
-        }
-    }
-
-    /// Returns the Zed docs URL for this [`ReleaseChannel`] for the given
-    /// `slug`.
-    pub fn docs_url(&self, slug: &str) -> String {
-        let channel_path_segment = match self {
-            Self::Dev | Self::Nightly => Some("nightly"),
-            Self::Preview => Some("preview"),
-            Self::Stable => None,
-        };
-
-        match channel_path_segment {
-            Some(channel) if slug.is_empty() => format!("{ZED_DOCS_URL}/{channel}"),
-            Some(channel) => format!("{ZED_DOCS_URL}/{channel}/{slug}"),
-            None if slug.is_empty() => ZED_DOCS_URL.to_string(),
-            None => format!("{ZED_DOCS_URL}/{slug}"),
         }
     }
 }
@@ -292,25 +285,21 @@ impl FromStr for ReleaseChannel {
 
 #[cfg(test)]
 mod tests {
-    use super::ReleaseChannel;
+    use super::docs_page_url;
 
     #[test]
-    fn test_docs_url_for_release_channel() {
+    fn test_docs_page_url() {
         assert_eq!(
-            ReleaseChannel::Dev.docs_url("settings"),
-            "https://zed.dev/docs/nightly/settings"
+            docs_page_url("tasks"),
+            "https://github.com/Evhalon/ide/blob/main/docs/src/tasks.md"
         );
         assert_eq!(
-            ReleaseChannel::Nightly.docs_url("settings"),
-            "https://zed.dev/docs/nightly/settings"
+            docs_page_url("ai/sandboxing#linux"),
+            "https://github.com/Evhalon/ide/blob/main/docs/src/ai/sandboxing.md#linux"
         );
         assert_eq!(
-            ReleaseChannel::Preview.docs_url("settings"),
-            "https://zed.dev/docs/preview/settings"
-        );
-        assert_eq!(
-            ReleaseChannel::Stable.docs_url("settings"),
-            "https://zed.dev/docs/settings"
+            docs_page_url(""),
+            "https://github.com/Evhalon/ide/blob/main/docs/src/SUMMARY.md"
         );
     }
 }

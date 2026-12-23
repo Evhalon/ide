@@ -15,6 +15,7 @@ use reqwest::{
 };
 
 const DEFAULT_CAPACITY: usize = 4096;
+const DEFAULT_REDIRECT_LIMIT: usize = 10;
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 static REDACT_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"key=[^&]+").unwrap());
 
@@ -33,6 +34,7 @@ impl ReqwestClient {
     fn builder(read_timeout: Option<Duration>) -> reqwest::ClientBuilder {
         let builder = reqwest::Client::builder()
             .use_rustls_tls()
+            .redirect_policy(follow_allowed_redirects(DEFAULT_REDIRECT_LIMIT))
             .connect_timeout(Duration::from_secs(10))
             // Detect and drop connections that have silently gone bad on a
             // flaky path (NAT timeouts, resets) instead of reusing them. A
@@ -256,6 +258,32 @@ fn redact_error(mut error: reqwest::Error) -> reqwest::Error {
     error
 }
 
+/// Whether a URL belongs to the upstream project's services, which this app must never contact.
+/// Checking here covers every caller, including extensions and URLs from old settings files.
+///
+/// The public extension registry is the one exception: there is no other source of extensions.
+fn is_blocked_url(host: Option<&str>, path: &str) -> bool {
+    let Some(host) = host else {
+        return false;
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let is_extension_registry =
+        host == "api.zed.dev" && (path == "/extensions" || path.starts_with("/extensions/"));
+    (host == "zed.dev" || host.ends_with(".zed.dev")) && !is_extension_registry
+}
+
+fn follow_allowed_redirects(limit: usize) -> redirect::Policy {
+    redirect::Policy::custom(move |attempt| {
+        if is_blocked_url(attempt.url().host_str(), attempt.url().path()) {
+            attempt.error("redirect to a blocked host")
+        } else if attempt.previous().len() > limit {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
 impl http_client::HttpClient for ReqwestClient {
     fn proxy(&self) -> Option<&Url> {
         self.proxy.as_ref()
@@ -273,14 +301,18 @@ impl http_client::HttpClient for ReqwestClient {
         anyhow::Result<http_client::Response<http_client::AsyncBody>>,
     > {
         let (parts, body) = req.into_parts();
+        if is_blocked_url(parts.uri.host(), parts.uri.path()) {
+            let host = parts.uri.host().unwrap_or_default().to_string();
+            return async move { Err(anyhow!("requests to {host} are disabled")) }.boxed();
+        }
 
         let mut request_builder = self.client.request(parts.method, parts.uri.to_string());
         request_builder = request_builder.headers(parts.headers);
         if let Some(redirect_policy) = parts.extensions.get::<RedirectPolicy>() {
             request_builder = request_builder.redirect_policy(match redirect_policy {
                 RedirectPolicy::NoFollow => redirect::Policy::none(),
-                RedirectPolicy::FollowLimit(limit) => redirect::Policy::limited(*limit as usize),
-                RedirectPolicy::FollowAll => redirect::Policy::limited(100),
+                RedirectPolicy::FollowLimit(limit) => follow_allowed_redirects(*limit as usize),
+                RedirectPolicy::FollowAll => follow_allowed_redirects(100),
             });
         }
         if let Some(timeout) = parts.extensions.get::<RequestTimeout>() {
@@ -331,7 +363,63 @@ mod tests {
         AsyncBody, HttpClient, HttpRequestExt as _, Method, Request as HttpRequest, Url,
     };
 
-    use crate::ReqwestClient;
+    use crate::{ReqwestClient, is_blocked_url};
+
+    #[test]
+    fn test_only_the_extension_registry_is_reachable_upstream() {
+        for url in [
+            "https://zed.dev/api/releases",
+            "https://ZED.dev./",
+            "https://cloud.zed.dev/client/users/me",
+            "https://api.zed.dev/telemetry/events",
+            "https://api.zed.dev/extensions-other",
+            "https://cloud.zed.dev/extensions",
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert!(is_blocked_url(url.host_str(), url.path()), "{url}");
+        }
+        for url in [
+            "https://api.zed.dev/extensions?max_schema_version=1",
+            "https://api.zed.dev/extensions/updates",
+            "https://api.zed.dev/extensions/html/download",
+            "https://api.zed.dev.example.com/",
+            "https://notzed.dev/",
+            "https://api.anthropic.com/v1/messages",
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert!(!is_blocked_url(url.host_str(), url.path()), "{url}");
+        }
+    }
+
+    #[test]
+    fn test_requests_to_blocked_hosts_fail_directly_and_through_redirects() {
+        let client = ReqwestClient::new();
+        let error =
+            futures::executor::block_on(client.get("https://cloud.zed.dev/", ().into(), true))
+                .err()
+                .expect("the request is refused");
+        assert!(error.to_string().contains("disabled"), "{error}");
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 8192];
+            assert_ne!(stream.read(&mut buffer).unwrap(), 0);
+            stream
+                .write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: https://cloud.zed.dev/\r\n\
+                      Content-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let error =
+            futures::executor::block_on(client.get(&format!("http://{address}/"), ().into(), true))
+                .err()
+                .expect("the request is refused");
+        server.join().unwrap();
+        assert!(format!("{error:?}").contains("blocked host"), "{error:?}");
+    }
 
     /// Regression test: `StreamReader::poll_next` used to drop the reader it
     /// `take()`s whenever the reader returned `Poll::Pending`, so the next

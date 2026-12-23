@@ -494,6 +494,8 @@ pub struct ButtonLike {
     tab_index: Option<isize>,
     pub(super) size: ButtonSize,
     rounding: Option<ButtonLikeRounding>,
+    /// Whether the content is a lone icon, which needs no room for the rounded ends.
+    icon_only: bool,
     pub(super) aria_label: Option<SharedString>,
     aria_description: Option<SharedString>,
     pub(super) aria_value: Option<SharedString>,
@@ -530,6 +532,7 @@ impl ButtonLike {
             height: None,
             size: ButtonSize::Default,
             rounding: Some(ButtonLikeRounding::ALL),
+            icon_only: false,
             aria_label: None,
             aria_description: None,
             aria_value: None,
@@ -564,6 +567,11 @@ impl ButtonLike {
 
     pub fn opacity(mut self, opacity: f32) -> Self {
         self.base = self.base.opacity(opacity);
+        self
+    }
+
+    pub(super) fn icon_only(mut self) -> Self {
+        self.icon_only = true;
         self
     }
 
@@ -766,6 +774,11 @@ impl RenderOnce for ButtonLike {
             ButtonStyle::Outlined | ButtonStyle::OutlinedGhost | ButtonStyle::OutlinedCustom(_)
         );
 
+        // Text needs more room at the sides when the ends are fully rounded.
+        let is_pill = self.rounding == Some(ButtonLikeRounding::ALL)
+            && self.width.is_none()
+            && !self.icon_only;
+
         let enabled_style = style.enabled(self.layer, cx);
         let active_background = self
             .active_background
@@ -810,6 +823,9 @@ impl RenderOnce for ButtonLike {
             })
             .when(is_outlined, |this| this.border_1())
             .when_some(self.rounding, |this, rounding| {
+                if rounding == ButtonLikeRounding::ALL {
+                    return this.rounded_full();
+                }
                 this.when(rounding.top_left, |this| this.rounded_tl_sm())
                     .when(rounding.top_right, |this| this.rounded_tr_sm())
                     .when(rounding.bottom_right, |this| this.rounded_br_sm())
@@ -817,6 +833,12 @@ impl RenderOnce for ButtonLike {
             })
             .gap(DynamicSpacing::Base04.rems(cx))
             .map(|this| match self.size {
+                ButtonSize::Large | ButtonSize::Medium if is_pill => {
+                    this.px(DynamicSpacing::Base12.rems(cx))
+                }
+                ButtonSize::Default | ButtonSize::Compact if is_pill => {
+                    this.px(rems_from_px(10_f32))
+                }
                 ButtonSize::Large | ButtonSize::Medium => this.px(DynamicSpacing::Base08.rems(cx)),
                 ButtonSize::Default | ButtonSize::Compact => {
                     this.px(DynamicSpacing::Base04.rems(cx))

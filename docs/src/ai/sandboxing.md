@@ -147,7 +147,7 @@ You can grant a sandbox request for:
 Approvals for the rest of the thread are remembered only for that thread. Approvals granted with “always” are saved in
 `settings.json` under `agent.sandbox_permissions`.
 
-## Persistent Sandbox Permissions {#persistent-sandbox-permissions}
+## Persistent Sandbox Permissions
 
 If you want to pre-approve common sandbox requests, add persistent permissions to your settings file:
 
@@ -249,7 +249,7 @@ sandbox and show a warning in the tool output.
 > `/foo/.git`. See [How much can I trust the sandbox?](#trust) for more
 > information on the implications of this.
 
-#### Installing Bubblewrap {#installing-bubblewrap}
+#### Installing Bubblewrap
 
 Zed needs a runnable, non-setuid `bwrap` binary on your `$PATH`. Installing
 `bubblewrap` from your distribution's package manager is usually all you need.
@@ -265,7 +265,9 @@ bubblewrap has shipped both a setuid and non-setuid binary. The setuid binary is
 being phased out for security concerns, and so Zed's sandbox _explicitly rejects
 setuid `bwrap` binaries_.
 
-##### Ubuntu-specific requirements {#installing-bubblewrap-ubuntu}
+<a id="installing-bubblewrap-ubuntu"></a>
+
+##### Ubuntu-specific requirements
 
 Bubblewrap relies on a Linux kernel feature known as "namespaces". Unprivileged
 users on many systems can create namespaces, but historically, this feature has

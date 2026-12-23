@@ -67,7 +67,9 @@ In `eager` mode, you can also use the `tab` key to accept edit predictions, unle
 {#action editor::AcceptNextWordEditPrediction} ({#kb editor::AcceptNextWordEditPrediction}) can be used to accept the current edit prediction up to the next word boundary.
 {#action editor::AcceptNextLineEditPrediction} ({#kb editor::AcceptNextLineEditPrediction}) can be used to accept the current edit prediction up to the new line boundary.
 
-## Configuring Edit Prediction Keybindings {#edit-predictions-keybinding}
+<a id="edit-predictions-keybinding"></a>
+
+## Configuring Edit Prediction Keybindings
 
 ### Keybinding Example: Always Use Tab
 

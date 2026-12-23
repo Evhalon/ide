@@ -4363,6 +4363,12 @@ mod test {
     async fn test_scroll_with_selection(cx: &mut gpui::TestAppContext) {
         let mut cx = VimTestContext::new(cx, true).await;
         cx.enable_helix();
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.editor.scroll_beyond_last_line =
+                    Some(settings::ScrollBeyondLastLine::OnePage);
+            });
+        });
 
         // Start with a selection
         cx.set_state(

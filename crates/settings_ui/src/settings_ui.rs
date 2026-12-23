@@ -915,7 +915,7 @@ fn open_settings_editor_with(
         let open_window = cx.open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Zed — Settings".into()),
+                    title: Some("Asteriden — Settings".into()),
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(12.0), px(12.0))),
                 }),
@@ -1138,6 +1138,7 @@ enum SettingsPageItem {
     SubPageLink(SubPageLink),
     DynamicItem(DynamicItem),
     ActionLink(ActionLink),
+    EmbeddedView(EmbeddedView),
 }
 
 impl std::fmt::Debug for SettingsPageItem {
@@ -1155,6 +1156,9 @@ impl std::fmt::Debug for SettingsPageItem {
             }
             SettingsPageItem::ActionLink(action_link) => {
                 write!(f, "ActionLink({})", action_link.title)
+            }
+            SettingsPageItem::EmbeddedView(embedded_view) => {
+                write!(f, "EmbeddedView({})", embedded_view.title)
             }
         }
     }
@@ -1397,6 +1401,19 @@ impl SettingsPageItem {
 
                 return content.into_any_element();
             }
+            SettingsPageItem::EmbeddedView(embedded_view) => v_flex()
+                .group("setting-item")
+                .px_8()
+                .child(
+                    v_flex()
+                        .id(embedded_view.title)
+                        .w_full()
+                        .min_w_0()
+                        .map(apply_padding)
+                        .child((embedded_view.render)(window, cx)),
+                )
+                .when(bottom_border, |this| this.child(Divider::horizontal()))
+                .into_any_element(),
             SettingsPageItem::ActionLink(action_link) => v_flex()
                 .group("setting-item")
                 .px_8()
@@ -1752,6 +1769,20 @@ struct ActionLink {
     button_text: SharedString,
     on_click: Arc<dyn Fn(&mut SettingsWindow, &mut Window, &mut App) + Send + Sync>,
     files: FileMask,
+}
+
+/// Content that manages its own state instead of editing a setting.
+#[derive(Clone)]
+struct EmbeddedView {
+    title: &'static str,
+    files: FileMask,
+    render: fn(&mut Window, &mut App) -> AnyElement,
+}
+
+impl PartialEq for EmbeddedView {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+    }
 }
 
 impl PartialEq for ActionLink {
@@ -2292,7 +2323,8 @@ impl SettingsWindow {
                             any_found_since_last_header = true;
                         }
                     }
-                    SettingsPageItem::ActionLink(ActionLink { files, .. }) => {
+                    SettingsPageItem::ActionLink(ActionLink { files, .. })
+                    | SettingsPageItem::EmbeddedView(EmbeddedView { files, .. }) => {
                         if !files.contains(current_file) {
                             page_filter[index] = false;
                         } else {
@@ -2531,6 +2563,21 @@ impl SettingsWindow {
                         for alias in sub_page_link.search_aliases {
                             push_candidates(&mut fuzzy_match_candidates, key_index, alias);
                         }
+                    }
+                    SettingsPageItem::EmbeddedView(embedded_view) => {
+                        documents.push(SearchDocument {
+                            id: key_index,
+                            words: split_into_words(&[
+                                page.title,
+                                header_str,
+                                embedded_view.title,
+                            ]),
+                        });
+                        push_candidates(
+                            &mut fuzzy_match_candidates,
+                            key_index,
+                            embedded_view.title,
+                        );
                     }
                     SettingsPageItem::ActionLink(action_link) => {
                         documents.push(SearchDocument {
@@ -3009,6 +3056,7 @@ impl SettingsWindow {
             .child(
                 Button::new(edit_in_json_id, "Edit in settings.json")
                     .tab_index(0_isize)
+                    .size(ButtonSize::Medium)
                     .style(ButtonStyle::OutlinedGhost)
                     .tooltip(Tooltip::for_action_title_in(
                         "Edit in settings.json",

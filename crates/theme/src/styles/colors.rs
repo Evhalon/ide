@@ -463,6 +463,16 @@ pub enum ThemeColorField {
 }
 
 impl ThemeColors {
+    /// The color that ends up behind editor text. Themes that show the editor on top of a card
+    /// leave the editor background transparent, so colors can't be blended with it directly.
+    pub fn editor_backdrop(&self) -> Hsla {
+        if self.editor_background.is_transparent() {
+            self.surface_background
+        } else {
+            self.editor_background
+        }
+    }
+
     pub fn panel_background_for_overlay(&self) -> Hsla {
         if self.background.a >= 1.0 || self.panel_background.a >= 1.0 {
             self.background.blend(self.panel_background)

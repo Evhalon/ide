@@ -33,9 +33,6 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use url::Url;
 
-/// The CIMD URL where Zed's OAuth client metadata document is hosted.
-pub const CIMD_URL: &str = "https://zed.dev/oauth/client-metadata.json";
-
 /// Validate that a URL is safe to use as an OAuth endpoint.
 ///
 /// OAuth endpoints carry sensitive material (authorization codes, PKCE
@@ -151,7 +148,7 @@ pub struct AuthServerMetadata {
     pub client_id_metadata_document_supported: bool,
 }
 
-/// The result of client registration — either CIMD or DCR.
+/// The result of client registration.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct OAuthClientRegistration {
     pub client_id: String,
@@ -499,24 +496,20 @@ pub fn select_scopes(
 /// The registration approach to use, determined from auth server metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientRegistrationStrategy {
-    /// The auth server supports CIMD. Use the CIMD URL as client_id directly.
-    Cimd { client_id: String },
     /// The auth server has a registration endpoint. Caller must POST to it.
     Dcr { registration_endpoint: Url },
     /// No supported registration mechanism.
     Unavailable,
 }
 
-/// Determine how to register with the authorization server, following the
-/// spec's recommended priority: CIMD first, DCR fallback.
+/// Determine how to register with the authorization server.
+///
+/// The spec prefers client ID metadata documents (CIMD), but those need a document hosted by the
+/// app's own publisher. Until there is one, dynamic client registration is the only option.
 pub fn determine_registration_strategy(
     auth_server_metadata: &AuthServerMetadata,
 ) -> ClientRegistrationStrategy {
-    if auth_server_metadata.client_id_metadata_document_supported {
-        ClientRegistrationStrategy::Cimd {
-            client_id: CIMD_URL.to_string(),
-        }
-    } else if let Some(ref endpoint) = auth_server_metadata.registration_endpoint {
+    if let Some(ref endpoint) = auth_server_metadata.registration_endpoint {
         ClientRegistrationStrategy::Dcr {
             registration_endpoint: endpoint.clone(),
         }
@@ -725,7 +718,7 @@ pub fn dcr_registration_body(
     };
 
     let mut body = serde_json::json!({
-        "client_name": "Zed",
+        "client_name": "Asteriden",
         "redirect_uris": [redirect_uri],
         "grant_types": grant_types,
         "response_types": ["code"],
@@ -896,19 +889,14 @@ pub async fn discover(
 
 /// Resolve the OAuth client registration for an authorization flow.
 ///
-/// CIMD uses the static client metadata document directly. For DCR, a fresh
-/// registration is performed each time because the loopback redirect URI
-/// includes an ephemeral port that changes every flow.
+/// A fresh registration is performed each time because the loopback redirect
+/// URI includes an ephemeral port that changes every flow.
 pub async fn resolve_client_registration(
     http_client: &Arc<dyn HttpClient>,
     discovery: &OAuthDiscovery,
     redirect_uri: &str,
 ) -> Result<OAuthClientRegistration> {
     match determine_registration_strategy(&discovery.auth_server_metadata) {
-        ClientRegistrationStrategy::Cimd { client_id } => Ok(OAuthClientRegistration {
-            client_id,
-            client_secret: None,
-        }),
         ClientRegistrationStrategy::Dcr {
             registration_endpoint,
         } => {
@@ -925,7 +913,7 @@ pub async fn resolve_client_registration(
             .await
         }
         ClientRegistrationStrategy::Unavailable => {
-            bail!("authorization server supports neither CIMD nor DCR")
+            bail!("authorization server does not support dynamic client registration")
         }
     }
 }
@@ -1667,7 +1655,7 @@ mod tests {
     // -- Client registration strategy tests ----------------------------------
 
     #[test]
-    fn test_registration_strategy_prefers_cimd() {
+    fn test_registration_strategy_uses_dcr_when_cimd_is_supported() {
         let metadata = AuthServerMetadata {
             issuer: Url::parse("https://auth.example.com").unwrap(),
             authorization_endpoint: Url::parse("https://auth.example.com/authorize").unwrap(),
@@ -1680,14 +1668,14 @@ mod tests {
         };
         assert_eq!(
             determine_registration_strategy(&metadata),
-            ClientRegistrationStrategy::Cimd {
-                client_id: CIMD_URL.to_string(),
+            ClientRegistrationStrategy::Dcr {
+                registration_endpoint: Url::parse("https://auth.example.com/register").unwrap(),
             }
         );
     }
 
     #[test]
-    fn test_registration_strategy_falls_back_to_dcr() {
+    fn test_registration_strategy_uses_dcr_without_cimd() {
         let reg_endpoint = Url::parse("https://auth.example.com/register").unwrap();
         let metadata = AuthServerMetadata {
             issuer: Url::parse("https://auth.example.com").unwrap(),
@@ -1782,7 +1770,7 @@ mod tests {
         };
         let url = build_authorization_url(
             &metadata,
-            "https://zed.dev/oauth/client-metadata.json",
+            "https://client.example.com/metadata.json",
             "http://127.0.0.1:12345/callback",
             &["files:read".into(), "files:write".into()],
             "https://mcp.example.com",
@@ -1794,7 +1782,7 @@ mod tests {
         assert_eq!(pairs.get("response_type").unwrap(), "code");
         assert_eq!(
             pairs.get("client_id").unwrap(),
-            "https://zed.dev/oauth/client-metadata.json"
+            "https://client.example.com/metadata.json"
         );
         assert_eq!(
             pairs.get("redirect_uri").unwrap(),
@@ -1909,7 +1897,7 @@ mod tests {
     fn test_dcr_registration_body_without_server_metadata() {
         // When server metadata is unavailable, include all supported grant types.
         let body = dcr_registration_body("http://127.0.0.1:12345/callback", None, &[]);
-        assert_eq!(body["client_name"], "Zed");
+        assert_eq!(body["client_name"], "Asteriden");
         assert_eq!(body["redirect_uris"][0], "http://127.0.0.1:12345/callback");
         assert_eq!(body["grant_types"][0], "authorization_code");
         assert_eq!(body["grant_types"][1], "refresh_token");
@@ -2279,7 +2267,7 @@ mod tests {
     // -- Full discover integration tests -------------------------------------
 
     #[test]
-    fn test_full_discover_with_cimd() {
+    fn test_full_discover_with_only_cimd_requires_preregistered_client() {
         gpui::block_on(async {
             let client = make_fake_http_client(|req| {
                 Box::pin(async move {
@@ -2319,13 +2307,12 @@ mod tests {
             };
 
             let discovery = discover(&client, &server_url, &www_auth).await.unwrap();
-            let registration =
+            let error =
                 resolve_client_registration(&client, &discovery, "http://127.0.0.1:12345/callback")
                     .await
-                    .unwrap();
+                    .unwrap_err();
 
-            assert_eq!(registration.client_id, CIMD_URL);
-            assert_eq!(registration.client_secret, None);
+            assert!(error.to_string().contains("dynamic client registration"));
             assert_eq!(discovery.scopes, vec!["mcp:read"]);
         });
     }
@@ -2480,7 +2467,7 @@ mod tests {
                 &client,
                 &metadata,
                 "auth_code_123",
-                CIMD_URL,
+                "client",
                 "http://127.0.0.1:9999/callback",
                 "verifier_abc",
                 "https://mcp.example.com",
@@ -2522,7 +2509,7 @@ mod tests {
                 &client,
                 &token_endpoint,
                 "old_refresh_token",
-                CIMD_URL,
+                "client",
                 "https://mcp.example.com",
                 None,
             )

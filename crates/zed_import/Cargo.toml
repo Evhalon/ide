@@ -1,0 +1,33 @@
+[package]
+name = "zed_import"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/zed_import.rs"
+doctest = false
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+extension_host.workspace = true
+gpui.workspace = true
+log.workspace = true
+paths.workspace = true
+remote.workspace = true
+serde_json.workspace = true
+settings.workspace = true
+settings_json = { workspace = true, features = ["editing"] }
+sqlez.workspace = true
+tempfile.workspace = true
+ui.workspace = true
+util.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true

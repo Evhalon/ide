@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Xcode build phase: puts the Rust binaries in the app before Xcode signs it.
+set -euo pipefail
+
+case "$ARCHS" in
+    arm64) architecture=aarch64 ;;
+    x86_64) architecture=x86_64 ;;
+    *) echo "error: one architecture at a time, got '$ARCHS'" >&2; exit 1 ;;
+esac
+binaries="$SRCROOT/binaries/$architecture"
+cp -f "$binaries/zed" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+
+# Xcode signs only the main executable: helpers are signed here.
+cli="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/cli"
+cp -f "$binaries/cli" "$cli"
+identity="${SHIPYARD_SIGNING_IDENTITY:--}"
+arguments=(--force --options runtime --sign "$identity")
+[[ "$identity" == "-" ]] || arguments+=(--timestamp)
+[[ -z "${SHIPYARD_KEYCHAIN:-}" ]] || arguments+=(--keychain "$SHIPYARD_KEYCHAIN")
+codesign "${arguments[@]}" "$cli"

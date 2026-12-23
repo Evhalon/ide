@@ -654,6 +654,7 @@ impl EditorElement {
         register_action(editor, window, Editor::toggle_selected_diff_hunks);
         register_action(editor, window, Editor::toggle_staged_selected_diff_hunks);
         register_action(editor, window, Editor::stage_and_next);
+        register_action(editor, window, Editor::stage_file);
         register_action(editor, window, Editor::unstage_and_next);
         register_action(editor, window, Editor::expand_all_diff_hunks);
         register_action(editor, window, Editor::collapse_all_diff_hunks);
@@ -5522,7 +5523,7 @@ impl EditorElement {
                     let flattened_background_color = cx
                         .theme()
                         .colors()
-                        .editor_background
+                        .editor_backdrop()
                         .blend(background_color);
 
                     if !self.diff_hunk_hollow(status, cx) {
@@ -5538,7 +5539,7 @@ impl EditorElement {
                         let flattened_unstaged_background_color = cx
                             .theme()
                             .colors()
-                            .editor_background
+                            .editor_backdrop()
                             .blend(background_color.opacity(0.3));
 
                         window.paint_quad(quad(

@@ -862,6 +862,12 @@ impl PickerDelegate for CommandPaletteDelegate {
 }
 
 pub fn humanize_action_name(name: &str) -> String {
+    // Keymap files use the original names, so only their display changes.
+    let name = match name.strip_prefix("zed::") {
+        Some(action) => format!("asteriden::{action}"),
+        None => name.to_string(),
+    }
+    .replace("Zed", "Asteriden");
     let chars = name.chars().collect::<Vec<_>>();
     let capacity = name.len() + chars.iter().filter(|c| c.is_uppercase()).count();
     let mut result = String::with_capacity(capacity);
@@ -975,6 +981,22 @@ mod tests {
         assert_eq!(
             humanize_action_name("editor::OpenURLParser"),
             "editor: open URL parser"
+        );
+    }
+
+    #[test]
+    fn test_humanize_action_name_shows_app_name() {
+        assert_eq!(
+            humanize_action_name("zed::OpenSettings"),
+            "asteriden: open settings"
+        );
+        assert_eq!(
+            humanize_action_name("zed::OpenZedRepo"),
+            "asteriden: open asteriden repo"
+        );
+        assert_eq!(
+            humanize_action_name("cli::RegisterZedScheme"),
+            "cli: register asteriden scheme"
         );
     }
 

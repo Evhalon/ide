@@ -139,7 +139,9 @@ TBD: Improve Julia REPL instructions
   - `brew install coursier/formulas/coursier && cs setup`
   - `coursier launch --use-bootstrap almond -- --install`
 
-## Changing which kernel is used per language {#changing-kernels}
+<a id="changing-kernels"></a>
+
+## Changing which kernel is used per language
 
 Zed automatically detects available kernels and organizes them in the kernel picker:
 

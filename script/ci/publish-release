@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Publishes the disk images as a GitHub release, with the manifests that the app reads to update
+# itself (crates/auto_update/src/release_source.rs).
+# Usage: publish-release <Apple Silicon .dmg> <Intel .dmg>
+set -euo pipefail
+
+repository="Evhalon/ide"
+version="${SHIPYARD_BUILD_NAME:?}"
+tag="v$version"
+: "${ASTERIDEN_RELEASE_TOKEN:?missing from the secret group asteriden_release}"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# Keeps the token out of the process list.
+printf 'header = "Authorization: Bearer %s"\n' "$ASTERIDEN_RELEASE_TOKEN" > "$work/auth"
+
+github() { curl -fsS --config "$work/auth" -H "Accept: application/vnd.github+json" "$@"; }
+
+for image in "${1:?}" "${2:?}"; do
+    # macOS blocks an app that isn't notarized, so such an update would break every installed copy.
+    xcrun stapler validate "$image" >/dev/null || { echo "$image is not notarized" >&2; exit 1; }
+done
+
+# A draft stays invisible until every file is there.
+release="$(jq -n --arg tag "$tag" --arg commit "${SHIPYARD_COMMIT:?}" \
+    '{tag_name: $tag, target_commitish: $commit, name: $tag, draft: true, generate_release_notes: true}' |
+    github -X POST --data @- "https://api.github.com/repos/$repository/releases" | jq -r '.id')"
+
+upload() {
+    github -X POST -H "Content-Type: application/octet-stream" --data-binary "@$1" \
+        "https://uploads.github.com/repos/$repository/releases/$release/assets?name=$2" >/dev/null
+    echo "uploaded $2"
+}
+
+publish_image() {
+    local image="$1" architecture="$2" name="Asteriden-$version-$2.dmg"
+    upload "$image" "$name"
+    jq -n --arg version "$version" \
+        --arg url "https://github.com/$repository/releases/download/$tag/$name" \
+        '{version: $version, url: $url}' > "$work/manifest.json"
+    upload "$work/manifest.json" "zed-macos-$architecture.json"
+}
+publish_image "$1" aarch64
+publish_image "$2" x86_64
+
+github -X PATCH --data '{"draft": false, "make_latest": "true"}' \
+    "https://api.github.com/repos/$repository/releases/$release" >/dev/null
+echo "published $tag"

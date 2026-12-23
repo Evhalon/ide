@@ -159,7 +159,7 @@ fn start_receiver(shared: &Arc<Shared>, execution: &Arc<Execution>) {
     if let Err(error) = spawned {
         receivers.threads.fetch_sub(1, Ordering::SeqCst);
         receivers.idle.fetch_sub(1, Ordering::SeqCst);
-        eprintln!("zed sandbox supervisor: starting a receiver: {error}");
+        eprintln!("asteriden sandbox supervisor: starting a receiver: {error}");
     }
 }
 
@@ -261,7 +261,7 @@ impl Shared {
         // SEQPACKET sends are atomic, so workers and the main thread can
         // share the socket.
         if let Err(error) = send_message(self.control.as_fd(), message, &[]) {
-            eprintln!("zed sandbox supervisor: {error:#}");
+            eprintln!("asteriden sandbox supervisor: {error:#}");
         }
     }
 
@@ -431,21 +431,21 @@ pub(crate) fn run() -> ! {
     // SAFETY: plain signal disposition change.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
     if let Err(error) = sys::set_parent_death_signal() {
-        eprintln!("zed sandbox supervisor: {error}");
+        eprintln!("asteriden sandbox supervisor: {error}");
         std::process::exit(1);
     }
     // SAFETY: Zed spawns the supervisor with exactly this descriptor.
     let control = match unsafe { sys::inherited_fd(CONTROL_FD) } {
         Ok(control) => control,
         Err(error) => {
-            eprintln!("zed sandbox supervisor: missing control socket: {error}");
+            eprintln!("asteriden sandbox supervisor: missing control socket: {error}");
             std::process::exit(1);
         }
     };
     let host_root = match sys::open(Path::new("/"), libc::O_PATH | libc::O_DIRECTORY) {
         Ok(root) => root,
         Err(error) => {
-            eprintln!("zed sandbox supervisor: opening /: {error}");
+            eprintln!("asteriden sandbox supervisor: opening /: {error}");
             std::process::exit(1);
         }
     };
@@ -494,7 +494,7 @@ impl Supervisor {
                 if error.raw_os_error() == Some(libc::EINTR) {
                     continue;
                 }
-                eprintln!("zed sandbox supervisor: poll failed: {error}");
+                eprintln!("asteriden sandbox supervisor: poll failed: {error}");
                 return;
             }
 
@@ -549,7 +549,9 @@ impl Supervisor {
                     // The helper exited (or misbehaved) before attaching. Its
                     // command never ran, since it attaches before exec.
                     Ok(_) => {}
-                    Err(error) => eprintln!("zed sandbox supervisor: attach failed: {error:#}"),
+                    Err(error) => {
+                        eprintln!("asteriden sandbox supervisor: attach failed: {error:#}")
+                    }
                 }
             }
             if control_ready[0].revents != 0 && !self.handle_control() {
@@ -564,7 +566,7 @@ impl Supervisor {
             Ok(Some(message)) => message,
             Ok(None) => return false,
             Err(error) => {
-                eprintln!("zed sandbox supervisor: bad control message: {error:#}");
+                eprintln!("asteriden sandbox supervisor: bad control message: {error:#}");
                 return false;
             }
         };

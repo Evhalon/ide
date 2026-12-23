@@ -33,7 +33,7 @@ pub struct IconButton {
 impl IconButton {
     pub fn new(id: impl Into<ElementId>, icon: IconName) -> Self {
         let mut this = Self {
-            base: ButtonLike::new(id),
+            base: ButtonLike::new(id).icon_only(),
             shape: IconButtonShape::Wide,
             icon,
             icon_size: IconSize::default(),
@@ -314,7 +314,7 @@ impl Component for IconButton {
 
     fn description() -> &'static str {
         "A compact button that displays a single icon with an optional tooltip.\
-        The most frequently used button in the Zed codebase."
+        The most frequently used button in the Asteriden codebase."
     }
 
     fn preview(_window: &mut Window, _cx: &mut App) -> AnyElement {

@@ -259,7 +259,12 @@ pub(crate) fn wrap_invocation(
     let launcher = launcher_path()?;
     let launcher = launcher
         .to_str()
-        .ok_or_else(|| anyhow!("Zed CLI path is not valid UTF-8: {}", launcher.display()))?
+        .ok_or_else(|| {
+            anyhow!(
+                "Asteriden CLI path is not valid UTF-8: {}",
+                launcher.display()
+            )
+        })?
         .to_string();
     let mut launcher_args = Vec::with_capacity(args.len() + 4);
     launcher_args.push(LAUNCHER_FLAG.to_string());
@@ -288,7 +293,7 @@ fn launcher_path() -> Result<PathBuf> {
     // in the CLI executable.
     let launcher = util::get_zed_cli_path()
         .context("in a development build, run `cargo build -p cli`")
-        .context("could not find the Zed CLI, which starts sandboxed commands")?;
+        .context("could not find the Asteriden CLI, which starts sandboxed commands")?;
     Ok(dunce::simplified(&launcher).to_path_buf())
 }
 
@@ -318,7 +323,7 @@ pub fn run_launcher_if_invoked() {
     {
         Ok(exit_code) => exit_code as i32,
         Err(error) => {
-            eprintln!("zed: failed to start the sandboxed command: {error:#}");
+            eprintln!("asteriden: failed to start the sandboxed command: {error:#}");
             126
         }
     };
