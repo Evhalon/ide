@@ -1,50 +1,50 @@
-# Zed
+<img src="crates/zed/resources/app-icon.png" width="96" alt="Asteriden icon">
 
-[![Zed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/zed-industries/zed/main/assets/badge/v0.json)](https://zed.dev)
-[![CI](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml/badge.svg)](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml)
+# Asteriden
 
-Welcome to Zed, a high-performance, multiplayer code editor from the creators of [Atom](https://github.com/atom/atom) and [Tree-sitter](https://github.com/tree-sitter/tree-sitter).
+A fast, light IDE for Flutter, web and React Native. It works like Android Studio, with a fraction of the memory.
 
-![Zed screenshot](./assets/readme/screenshot.png)
+## Download
 
----
+[Download the latest version](https://bitbucket.org/igsolutions/asteriden-releases/downloads/) for Macs with Apple
+Silicon (M1 or later). Open the disk image and drag Asteriden into Applications.
 
-### Installation
+The app looks for new versions by itself and installs them when you ask, in **Settings → Updates**.
 
-On macOS, Linux, and Windows you can [download Zed directly](https://zed.dev/download) or install Zed via your local package manager ([macOS](https://zed.dev/docs/installation#macos)/[Linux](https://zed.dev/docs/linux#installing-via-a-package-manager)/[Windows](https://zed.dev/docs/windows#package-managers)).
+## What it does
 
-Other platforms are not yet available:
+- **Devices**: iOS simulators, Android emulators, connected phones and Chrome in one panel.
+- **Instant save**: ⌘S reloads the running app on the device.
+- **DevTools**: inspect a running Flutter app without leaving the editor.
+- **Large projects**: finds the modules of a project and works with them together.
+- **Git**: three-way conflict resolution, and the history of a file or a selection.
+- **Familiar**: the shortcuts and tool windows of Android Studio.
+- **Aura theme**: follows the light or dark appearance of the Mac.
 
-- Web ([tracking discussion](https://github.com/zed-industries/zed/discussions/26195))
+## Development
 
-### Developing Zed
+You need Xcode and [rustup](https://rustup.rs), which picks the right Rust version by itself.
 
-- [Building Zed for macOS](./docs/src/development/macos.md)
-- [Building Zed for Linux](./docs/src/development/linux.md)
-- [Building Zed for Windows](./docs/src/development/windows.md)
+```sh
+script/run
+```
 
-### Contributing
+| Document | Content |
+| --- | --- |
+| [CLAUDE.md](CLAUDE.md) | Architecture and rules of the project |
+| [DESIGN.md](DESIGN.md) | Colours, spacing and components |
+| [shipyard.yaml](shipyard.yaml) | Builds and releases |
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for ways you can contribute to Zed.
+## Releases
 
-Also... we're hiring! Check out our [jobs](https://zed.dev/jobs) page for open roles.
+Shipyard builds the app at every push:
 
-### Licensing
+| Branch | Result |
+| --- | --- |
+| `preview` | A disk image to try, on the page of the build |
+| `release` | A signed and notarized version, published as an update for everyone |
 
-Zed source code is licensed primarily under GPL-3.0-or-later, with Apache-2.0 components where marked.
+## License
 
-License information for third party dependencies must be correctly provided for CI to pass.
-
-We use [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) to automatically comply with open source licenses. If CI is failing, check the following:
-
-- Is it showing a `no license specified` error for a crate you've created? If so, add `publish = false` under `[package]` in your crate's Cargo.toml.
-- Is the error `failed to satisfy license requirements` for a dependency? If so, first determine what license the project has and whether this system is sufficient to comply with this license's requirements. If you're unsure, ask a lawyer. Once you've verified that this system is acceptable add the license's SPDX identifier to the `accepted` array in `script/licenses/zed-licenses.toml`.
-- Is `cargo-about` unable to find the license for a dependency? If so, add a clarification field at the end of `script/licenses/zed-licenses.toml`, as specified in the [cargo-about book](https://embarkstudios.github.io/cargo-about/cli/generate/config.html#crate-configuration).
-
-## Sponsorship
-
-Zed is developed by **Zed Industries, Inc.**, a for-profit company.
-
-If you’d like to financially support the project, you can do so via GitHub Sponsors.
-Sponsorships go directly to Zed Industries and are used as general company revenue.
-There are no perks or entitlements associated with sponsorship.
+GPL-3.0-or-later, with some parts under Apache-2.0. See [LICENSE-GPL](LICENSE-GPL), [LICENSE-APACHE](LICENSE-APACHE)
+and [NOTICE.md](NOTICE.md).
