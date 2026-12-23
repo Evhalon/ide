@@ -105,6 +105,12 @@ impl UpdateButton {
             .disabled(true)
     }
 
+    pub fn available(version: impl std::fmt::Display) -> Self {
+        Self::new(IconName::Download, format!("Update to {version}"))
+            .tooltip("See what is installed and what is new")
+            .with_dismiss()
+    }
+
     pub fn downloading(progress: Option<f32>) -> Self {
         Self::new(IconName::Download, "Downloading Asteriden Update…")
             .progress(progress)
@@ -192,13 +198,15 @@ impl RenderOnce for UpdateButton {
 
         let label_row = h_flex()
             .h_full()
+            .px_1p5()
             .gap_1()
             .child(icon_element)
             .child(Label::new(self.message).size(LabelSize::Small));
 
         h_flex()
             .mr_2()
-            .rounded_sm()
+            .rounded_full()
+            .overflow_hidden()
             .border_1()
             .border_color(border_color)
             .child(
@@ -210,7 +218,7 @@ impl RenderOnce for UpdateButton {
             )
             .when(self.show_dismiss, |this| {
                 this.child(
-                    div().border_l_1().border_color(border_color).child(
+                    div().pr_1().border_l_1().border_color(border_color).child(
                         IconButton::new(dismiss_button_id, IconName::Close)
                             .icon_size(IconSize::Indicator)
                             .when_some(self.on_dismiss, |this, handler| this.on_click(handler))

@@ -50,6 +50,7 @@ livekit_client.workspace = true
 path.workspace = true
 project.workspace = true
 recent_projects.workspace = true
+release_channel.workspace = true
 remote.workspace = true
 remote_connection.workspace = true
 rpc.workspace = true

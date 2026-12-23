@@ -16,6 +16,7 @@ use crate::{
         import_settings_page, open_audio_test_window, render_edit_prediction_setup_page,
         render_external_agents_page, render_llm_providers_page, render_mcp_servers_page,
         render_sandbox_settings_page, render_skills_setup_page, render_tool_permissions_setup_page,
+        updates_settings_page,
     },
 };
 
@@ -80,6 +81,7 @@ pub(crate) fn settings_data(cx: &App) -> Vec<SettingsPage> {
         network_page(),
         developer_page(cx),
         import_settings_page(),
+        updates_settings_page(),
     ]
 }
 
@@ -429,26 +431,6 @@ fn general_page(cx: &App) -> SettingsPage {
         ]
     }
 
-    fn auto_update_section() -> [SettingsPageItem; 2] {
-        [
-            SettingsPageItem::SectionHeader("Auto Update"),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Auto Update",
-                description: "Whether or not to automatically check for updates.",
-                field: Box::new(SettingField {
-                    organization_override: None,
-                    json_path: Some("auto_update"),
-                    pick: |settings_content| settings_content.auto_update.as_ref(),
-                    write: |settings_content, value, _| {
-                        settings_content.auto_update = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-        ]
-    }
-
     fn extensions_section() -> [SettingsPageItem; 2] {
         [
             SettingsPageItem::SectionHeader("Extensions"),
@@ -477,7 +459,6 @@ fn general_page(cx: &App) -> SettingsPage {
             security_section(),
             workspace_restoration_section(),
             scoped_settings_section(),
-            auto_update_section(),
             extensions_section(),
         )
         .into(),

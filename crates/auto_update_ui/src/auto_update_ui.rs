@@ -1,4 +1,9 @@
-use auto_update::{AutoUpdater, release_notes_url};
+mod domain;
+mod ui;
+
+pub use ui::update_settings::UpdateSettings;
+
+use auto_update::{AutoUpdateEvent, AutoUpdater, Check, release_notes_url};
 use gpui::{App, DismissEvent, TaskExt, actions, prelude::*};
 use release_channel::ReleaseChannel;
 use workspace::{
@@ -19,7 +24,18 @@ actions!(
 
 pub fn init(cx: &mut App) {
     notify_if_app_was_updated(cx);
+    if let Some(updater) = AutoUpdater::get(cx) {
+        cx.subscribe(&updater, |_, event, cx| {
+            if matches!(event, AutoUpdateEvent::Installed) {
+                workspace::reload(cx);
+            }
+        })
+        .detach();
+    }
     cx.observe_new(|workspace: &mut Workspace, _window, cx| {
+        workspace.register_action(|workspace, _: &Check, window, cx| {
+            ui::update_modal::open(workspace, window, cx);
+        });
         workspace.register_action(|_workspace, _: &ViewReleaseNotesLocally, _window, cx| {
             view_release_notes(cx);
         });

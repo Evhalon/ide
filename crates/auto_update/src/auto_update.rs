@@ -114,6 +114,10 @@ actions!(
 pub enum AutoUpdateStatus {
     Idle,
     Checking,
+    /// A newer version is published, and waits for the user to install it.
+    Available {
+        version: Version,
+    },
     Downloading {
         version: Version,
         /// Download progress as a fraction in the range `0.0..=1.0`, or `None`
@@ -138,6 +142,10 @@ impl PartialEq for AutoUpdateStatus {
         match (self, other) {
             (AutoUpdateStatus::Idle, AutoUpdateStatus::Idle) => true,
             (AutoUpdateStatus::Checking, AutoUpdateStatus::Checking) => true,
+            (
+                AutoUpdateStatus::Available { version: v1 },
+                AutoUpdateStatus::Available { version: v2 },
+            ) => v1 == v2,
             (
                 AutoUpdateStatus::Downloading { version: v1, .. },
                 AutoUpdateStatus::Downloading { version: v2, .. },
@@ -167,6 +175,8 @@ impl AutoUpdateStatus {
 pub enum AutoUpdateEvent {
     /// A manual check received a release response and found no newer version.
     UpToDate,
+    /// The update that the user asked for is in place: a restart opens the new version.
+    Installed,
 }
 
 pub struct AutoUpdater {
@@ -176,6 +186,7 @@ pub struct AutoUpdater {
     pending_poll: Option<Task<Option<()>>>,
     quit_subscription: Option<gpui::Subscription>,
     update_check_type: UpdateCheckType,
+    install_requested: bool,
     _wake_subscription: gpui::Subscription,
     dismissed_status: Option<AutoUpdateStatus>,
 }
@@ -257,8 +268,6 @@ impl Global for GlobalAutoUpdate {}
 
 pub fn init(client: Arc<Client>, cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _window, _cx| {
-        workspace.register_action(|_, action, window, cx| check(action, window, cx));
-
         workspace.register_action(|_, action, _, cx| {
             view_release_notes(action, cx);
         });
@@ -298,7 +307,8 @@ pub fn init(client: Arc<Client>, cx: &mut App) {
     cx.set_global(GlobalAutoUpdate(Some(auto_updater)));
 }
 
-pub fn check(_: &Check, window: &mut Window, cx: &mut App) {
+/// Looks for a newer version. Returns whether this build can update itself.
+pub fn check(_: &Check, window: &mut Window, cx: &mut App) -> bool {
     if let Some(message) = option_env!("ZED_UPDATE_EXPLANATION")
         .map(ToOwned::to_owned)
         .or_else(|| env::var("ZED_UPDATE_EXPLANATION").ok())
@@ -310,18 +320,19 @@ pub fn check(_: &Check, window: &mut Window, cx: &mut App) {
             &["OK"],
             cx,
         ));
-        return;
+        return false;
     }
 
     if !ReleaseChannel::try_global(cx)
         .map(|channel| channel.poll_for_updates())
         .unwrap_or(false)
     {
-        return;
+        return false;
     }
 
     if let Some(updater) = AutoUpdater::get(cx) {
         updater.update(cx, |updater, cx| updater.poll(UpdateCheckType::Manual, cx));
+        true
     } else {
         drop(window.prompt(
             gpui::PromptLevel::Info,
@@ -330,7 +341,13 @@ pub fn check(_: &Check, window: &mut Window, cx: &mut App) {
             &["OK"],
             cx,
         ));
+        false
     }
+}
+
+/// The release notes of a published version.
+pub fn notes_url(version: &Version) -> String {
+    release_source::notes_url(version)
 }
 
 pub fn release_notes_url(cx: &mut App) -> Option<String> {
@@ -450,6 +467,7 @@ impl AutoUpdater {
             pending_poll: None,
             quit_subscription,
             update_check_type: UpdateCheckType::Automatic,
+            install_requested: false,
             _wake_subscription: wake_subscription,
             dismissed_status: None,
         }
@@ -502,6 +520,18 @@ impl AutoUpdater {
         self.update_check_type
     }
 
+    /// Downloads and installs the newest version, then emits [`AutoUpdateEvent::Installed`].
+    pub fn install(&mut self, cx: &mut Context<Self>) {
+        self.install_requested = true;
+        if let AutoUpdateStatus::Available { version } = &self.status {
+            self.status = AutoUpdateStatus::Downloading {
+                version: version.clone(),
+                progress: None,
+            };
+        }
+        self.poll(UpdateCheckType::Manual, cx);
+    }
+
     pub fn poll(&mut self, check_type: UpdateCheckType, cx: &mut Context<Self>) {
         if check_type.is_manual() {
             self.dismissed_status = None;
@@ -521,10 +551,15 @@ impl AutoUpdater {
             let result = Self::update(this.upgrade()?, cx).await;
             this.update(cx, |this, cx| {
                 this.pending_poll = None;
+                let installed = this.install_requested && this.status.is_updated();
+                this.install_requested = false;
+                if installed {
+                    cx.emit(AutoUpdateEvent::Installed);
+                }
                 if let Err(error) = result {
                     let is_missing_dependency =
                         error.downcast_ref::<MissingDependencyError>().is_some();
-                    this.status = match check_type {
+                    this.status = match this.update_check_type {
                         UpdateCheckType::Automatic if is_missing_dependency => {
                             log::warn!("auto-update: {}", error);
                             AutoUpdateStatus::Errored {
@@ -534,7 +569,10 @@ impl AutoUpdater {
                         // Be quiet if the check was automated (e.g. when offline)
                         UpdateCheckType::Automatic => {
                             log::info!("auto-update check failed: error:{:?}", error);
-                            AutoUpdateStatus::Idle
+                            match &this.status {
+                                AutoUpdateStatus::Available { .. } => this.status.clone(),
+                                _ => AutoUpdateStatus::Idle,
+                            }
                         }
                         UpdateCheckType::Manual => {
                             log::error!("auto-update failed: error:{:?}", error);
@@ -676,7 +714,15 @@ impl AutoUpdater {
         Self::check_dependencies()?;
 
         this.update(cx, |this, cx| {
-            this.status = AutoUpdateStatus::Checking;
+            let keeps_status = match this.status {
+                // A background check keeps offering the version it already found.
+                AutoUpdateStatus::Available { .. } => !this.update_check_type.is_manual(),
+                AutoUpdateStatus::Downloading { .. } => this.install_requested,
+                _ => false,
+            };
+            if !keeps_status {
+                this.status = AutoUpdateStatus::Checking;
+            }
             log::info!("Auto Update: checking for updates");
             cx.notify();
         });
@@ -708,6 +754,19 @@ impl AutoUpdater {
             });
             return Ok(());
         };
+
+        let install_requested = this.update(cx, |this, cx| {
+            if !this.install_requested {
+                this.status = AutoUpdateStatus::Available {
+                    version: newer_version.clone(),
+                };
+                cx.notify();
+            }
+            this.install_requested
+        });
+        if !install_requested {
+            return Ok(());
+        }
 
         this.update(cx, |this, cx| {
             this.status = AutoUpdateStatus::Downloading {
@@ -1391,6 +1450,37 @@ mod tests {
         let status = auto_updater.read_with(cx, |updater, _| updater.status());
         assert_eq!(
             status,
+            AutoUpdateStatus::Available {
+                version: semver::Version::new(0, 100, 1),
+            }
+        );
+
+        // Nothing is downloaded until the user asks for it.
+        let installed = Rc::new(std::cell::Cell::new(false));
+        cx.update(|cx| {
+            let installed = installed.clone();
+            cx.subscribe(&auto_updater, move |_, event, _| {
+                if matches!(event, AutoUpdateEvent::Installed) {
+                    installed.set(true);
+                }
+            })
+            .detach();
+        });
+        auto_updater.update(cx, |updater, cx| updater.install(cx));
+        loop {
+            cx.background_executor.timer(Duration::from_millis(0)).await;
+            cx.run_until_parked();
+            let status = auto_updater.read_with(cx, |updater, _| updater.status());
+            if !matches!(
+                status,
+                AutoUpdateStatus::Available { .. } | AutoUpdateStatus::Checking
+            ) {
+                break;
+            }
+        }
+        let status = auto_updater.read_with(cx, |updater, _| updater.status());
+        assert_eq!(
+            status,
             AutoUpdateStatus::Downloading {
                 version: semver::Version::new(0, 100, 1),
                 progress: None,
@@ -1426,6 +1516,8 @@ mod tests {
                 version: semver::Version::new(0, 100, 1)
             }
         );
+        cx.run_until_parked();
+        assert!(installed.get());
         let will_restart = cx.expect_restart();
         cx.update(|cx| cx.restart());
         let (path, arguments) = will_restart.await.unwrap();

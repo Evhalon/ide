@@ -23,4 +23,4 @@ Type and select {#action zed::About}. A modal will appear with your version info
 
 ## How to control update behavior
 
-If you want to turn off auto-updates, open the Settings Editor (Cmd ,) and find `Auto Update` under General Settings.
+If you want to turn off auto-updates, open the Settings Editor (Cmd ,) and turn off `Look for Updates Automatically` under Updates.

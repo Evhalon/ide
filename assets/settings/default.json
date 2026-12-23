@@ -1759,8 +1759,9 @@
   //
   // Default: false
   "disable_ai": false,
-  // Automatically update Asteriden. This setting may be ignored on Linux if
-  // installed through a package manager.
+  // Look for a newer Asteriden at launch and every hour. Nothing is installed until
+  // you ask. This setting may be ignored on Linux if installed through a package
+  // manager.
   "auto_update": true,
   // How to render LSP `textDocument/documentColor` colors in the editor.
   //

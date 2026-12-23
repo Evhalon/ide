@@ -40,6 +40,7 @@ use project::{
     Project, git_store::GitStoreEvent, project_settings::ProjectSettings,
     trusted_worktrees::TrustedWorktrees,
 };
+use release_channel::AppVersion;
 use remote::RemoteConnectionOptions;
 use settings::{Settings as _, SettingsStore};
 
@@ -1180,11 +1181,14 @@ impl TitleBar {
             client::Status::UpgradeRequired => {
                 let auto_updater = auto_update::AutoUpdater::get(cx);
                 let label = match auto_updater.map(|auto_update| auto_update.read(cx).status()) {
-                    Some(AutoUpdateStatus::Updated { .. }) => "Please restart Asteriden to Collaborate",
+                    Some(AutoUpdateStatus::Updated { .. }) => {
+                        "Please restart Asteriden to Collaborate"
+                    }
                     Some(AutoUpdateStatus::Installing { .. })
                     | Some(AutoUpdateStatus::Downloading { .. })
                     | Some(AutoUpdateStatus::Checking) => "Updating...",
                     Some(AutoUpdateStatus::Idle)
+                    | Some(AutoUpdateStatus::Available { .. })
                     | Some(AutoUpdateStatus::Errored { .. })
                     | None => "Please update Asteriden to Collaborate",
                 };
@@ -1266,15 +1270,13 @@ impl TitleBar {
             ButtonLike::new("user-menu")
                 .aria_label("Settings menu")
                 .tab_index(0isize)
-                .child(
-                    Icon::new(IconName::Settings)
-                        .size(IconSize::Medium)
-                        .color(if show_update_button {
-                            Color::Accent
-                        } else {
-                            Color::Muted
-                        }),
-                )
+                .child(Icon::new(IconName::Settings).size(IconSize::Medium).color(
+                    if show_update_button {
+                        Color::Accent
+                    } else {
+                        Color::Muted
+                    },
+                ))
         };
 
         PopoverMenu::new("user-menu")
@@ -1291,6 +1293,12 @@ impl TitleBar {
                 let is_editor = matches!(current_layout, WindowLayout::Editor(_));
                 let is_agent = matches!(current_layout, WindowLayout::Agent(_));
                 let is_custom = matches!(current_layout, WindowLayout::Custom(_));
+
+                let version = AppVersion::global(cx);
+                let version = format!(
+                    "Asteriden {}.{}.{}",
+                    version.major, version.minor, version.patch
+                );
 
                 ContextMenu::build(window, cx, |menu, _, _cx| {
                     menu.when(is_signed_in, |this| {
@@ -1318,7 +1326,10 @@ impl TitleBar {
                                     .w_full()
                                     .gap_1()
                                     .justify_between()
-                                    .child(Label::new("Restart to update Asteriden").color(Color::Accent))
+                                    .child(
+                                        Label::new("Restart to update Asteriden")
+                                            .color(Color::Accent),
+                                    )
                                     .child(
                                         Icon::new(IconName::Download)
                                             .size(IconSize::Small)
@@ -1399,6 +1410,9 @@ impl TitleBar {
                         "Extensions",
                         zed_actions::Extensions::default().boxed_clone(),
                     )
+                    .separator()
+                    .header(version)
+                    .action("Check for Updates…", auto_update::Check.boxed_clone())
                     .when(ai_enabled, |menu| {
                         menu.separator()
                             .submenu("Panel Layout", move |menu, _window, _cx| {

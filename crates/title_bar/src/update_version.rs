@@ -33,6 +33,7 @@ impl UpdateVersion {
             .detach();
             cx.subscribe(&auto_updater, |this, _, event, cx| match event {
                 AutoUpdateEvent::UpToDate => this.show_up_to_date(cx),
+                AutoUpdateEvent::Installed => {}
             })
             .detach();
             Self {
@@ -75,7 +76,10 @@ impl UpdateVersion {
     pub fn update_simulation(&mut self, cx: &mut Context<Self>) {
         let next_state = match self.status {
             AutoUpdateStatus::Idle => AutoUpdateStatus::Checking,
-            AutoUpdateStatus::Checking => AutoUpdateStatus::Downloading {
+            AutoUpdateStatus::Checking => AutoUpdateStatus::Available {
+                version: Version::new(1, 99, 0),
+            },
+            AutoUpdateStatus::Available { .. } => AutoUpdateStatus::Downloading {
                 version: Version::new(1, 99, 0),
                 progress: Some(0.5),
             },
@@ -134,6 +138,15 @@ impl Render for UpdateVersion {
             AutoUpdateStatus::Checking if self.update_check_type.is_manual() => {
                 UpdateButton::checking().into_any_element()
             }
+            AutoUpdateStatus::Available { version } => UpdateButton::available(format!(
+                "{}.{}.{}",
+                version.major, version.minor, version.patch
+            ))
+            .on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(auto_update::Check), cx);
+            })
+            .on_dismiss(cx.listener(|this, _, _window, cx| this.dismiss(cx)))
+            .into_any_element(),
             AutoUpdateStatus::Downloading { version, progress } => {
                 let rendered_version = version.clone();
                 let tooltip = Tooltip::element(move |_, cx| {
