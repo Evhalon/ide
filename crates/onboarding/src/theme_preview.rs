@@ -206,7 +206,12 @@ impl ThemePreviewTile {
                 sidebar_width,
                 skeleton_height.clone(),
             ))
-            .child(Self::render_pane(seed, theme, skeleton_height))
+            .child(
+                div()
+                    .size_full()
+                    .bg(theme.colors().surface_background)
+                    .child(Self::render_pane(seed, theme, skeleton_height)),
+            )
     }
 
     fn render_borderless(seed: f32, theme: Arc<Theme>) -> impl IntoElement {

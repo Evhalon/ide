@@ -216,3 +216,21 @@ pub fn initial_debug_tasks_content() -> Cow<'static, str> {
 pub fn initial_local_debug_tasks_content() -> Cow<'static, str> {
     asset_str::<SettingsAssets>("settings/initial_local_debug_tasks.json")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_launch_keeps_the_default_theme() {
+        let theme = |content: &str| {
+            let settings: serde_json::Value =
+                settings_json::parse_json_with_comments(content).expect("valid settings");
+            settings["theme"].clone()
+        };
+        let initial = theme(&initial_user_settings_content());
+        assert_eq!(initial, theme(&default_settings()));
+        assert_eq!(initial["light"], DEFAULT_LIGHT_THEME);
+        assert_eq!(initial["dark"], DEFAULT_DARK_THEME);
+    }
+}
