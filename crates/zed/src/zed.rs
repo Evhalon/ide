@@ -3269,7 +3269,7 @@ mod tests {
             .update(cx, |multi_workspace, window, cx| {
                 multi_workspace.workspace().update(cx, |workspace, cx| {
                     assert_eq!(workspace.worktrees(cx).count(), 2);
-                    assert!(workspace.right_dock().read(cx).is_open());
+                    assert!(workspace.left_dock().read(cx).is_open());
                     assert!(
                         workspace
                             .active_pane()
@@ -5183,7 +5183,8 @@ mod tests {
             .unwrap();
         let cx = &mut VisualTestContext::from_window(*window, cx);
 
-        let mouse_position = point(px(250.), px(250.));
+        // To the right of the project panel, over the editor.
+        let mouse_position = point(px(600.), px(250.));
 
         let event_modifiers = {
             #[cfg(target_os = "macos")]
@@ -5322,6 +5323,12 @@ mod tests {
     #[gpui::test]
     async fn test_navigation(cx: &mut TestAppContext) {
         let app_state = init_test(cx);
+        cx.update_global::<SettingsStore, _>(|store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.editor.scroll_beyond_last_line =
+                    Some(settings::ScrollBeyondLastLine::OnePage);
+            });
+        });
         app_state
             .fs
             .as_fake()
