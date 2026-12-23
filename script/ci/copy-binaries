@@ -8,6 +8,16 @@ case "$ARCHS" in
     *) echo "error: one architecture at a time, got '$ARCHS'" >&2; exit 1 ;;
 esac
 binaries="$SRCROOT/binaries/$architecture"
+scripts="$SRCROOT/../../script/ci"
+if [[ ! -x "$binaries/zed" || ! -x "$binaries/cli" ]]; then
+    # A build started by hand has no preBuild step. Cargo gets a clean environment, because the SDK
+    # variables of Xcode would also reach the build scripts of the crates.
+    system_path=/usr/bin:/bin:/usr/sbin:/sbin
+    version="$(env -i HOME="$HOME" PATH="$system_path" bash "$scripts/app-version")"
+    env -i HOME="$HOME" USER="${USER:-}" TMPDIR="${TMPDIR:-/tmp}" PATH="$system_path" \
+        SHIPYARD_BUILD_NAME="$version" ASTERIDEN_TARGETS="$architecture-apple-darwin" \
+        bash "$scripts/build-binaries"
+fi
 cp -f "$binaries/zed" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
 
 # Xcode signs only the main executable: helpers are signed here.
