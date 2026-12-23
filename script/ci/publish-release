@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Publishes the disk images as a release of the downloads repository, with the manifests that the app reads to update
+# Publishes the disk image as a release of the downloads repository, with the manifest that the app reads to update
 # itself (crates/auto_update/src/release_source.rs).
-# Usage: publish-release <Apple Silicon .dmg> <Intel .dmg>
+# Usage: publish-release <Apple Silicon .dmg>
 set -euo pipefail
 
 repository="Evhalon/asteriden-releases"
@@ -17,10 +17,9 @@ printf 'header = "Authorization: Bearer %s"\n' "$ASTERIDEN_RELEASE_TOKEN" > "$wo
 
 github() { curl -fsS --config "$work/auth" -H "Accept: application/vnd.github+json" "$@"; }
 
-for image in "${1:?}" "${2:?}"; do
-    # macOS blocks an app that isn't notarized, so such an update would break every installed copy.
-    xcrun stapler validate "$image" >/dev/null || { echo "$image is not notarized" >&2; exit 1; }
-done
+image="${1:?}"
+# macOS blocks an app that isn't notarized, so such an update would break every installed copy.
+xcrun stapler validate "$image" >/dev/null || { echo "$image is not notarized" >&2; exit 1; }
 
 # A draft stays invisible until every file is there.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -45,8 +44,7 @@ publish_image() {
         '{version: $version, url: $url}' > "$work/manifest.json"
     upload "$work/manifest.json" "zed-macos-$architecture.json"
 }
-publish_image "$1" aarch64
-publish_image "$2" x86_64
+publish_image "$image" aarch64
 
 github -X PATCH --data '{"draft": false, "make_latest": "true"}' \
     "https://api.github.com/repos/$repository/releases/$release" >/dev/null

@@ -1,5 +1,5 @@
 # shipyard.yaml: at the root of the repository, read by Shipyard at every push.
-# A push to `release` builds the app for Apple Silicon and Intel and publishes it on the
+# A push to `release` builds the app for Apple Silicon and publishes it on the
 # releases of Evhalon/asteriden-releases, where the installed copies look for updates.
 #
 # Shipyard has no Rust builds: preBuild compiles the binaries, then a small Xcode project
@@ -37,7 +37,7 @@ workflows:
     language: swift
     projectDir: packaging/macos
     targets: [macos]
-    macPackages: [macos-arm, macos-intel]
+    macPackages: [macos-arm]
     buildArgs: [-scheme, Asteriden]
     cancelPrevious: true
     versionCommand: bash ../../script/ci/app-version
@@ -45,6 +45,8 @@ workflows:
     publish: false
     env:
       groups: [asteriden_release]
+      vars:
+        ASTERIDEN_TARGETS: aarch64-apple-darwin
     scripts:
       preBuild: bash ../../script/ci/build-binaries
-      postPublish: bash ../../script/ci/publish-release "$SHIPYARD_DMG_ARM" "$SHIPYARD_DMG_INTEL"
+      postPublish: bash ../../script/ci/publish-release "$SHIPYARD_DMG_ARM"
